@@ -20,6 +20,7 @@ public final class Microphone: @unchecked Sendable {
     private var file: AVAudioFile?
     private var toFile: AVAudioConverter?
     private let toSpeech = AVAudioConverter(from: Microphone.fileFormat, to: Microphone.speechFormat)!
+    private var isPaused = false
     private var observer: (any NSObjectProtocol)?
 
     /// `onChunk` runs on a background queue, about ten times a second.
@@ -36,9 +37,28 @@ public final class Microphone: @unchecked Sendable {
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
             guard let self else { return }
-            queue.async { try? self.listen() }
+            queue.async { if !self.isPaused { try? self.listen() } }
         }
     }
+
+    /// Lets go of the microphone until `resume`. The recording goes on in the same file.
+    public func pause() {
+        queue.sync {
+            isPaused = true
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
+    }
+
+    public func resume() throws {
+        try queue.sync {
+            isPaused = false
+            try listen()
+        }
+    }
+
+    /// What macOS calls the microphone in use.
+    public static var name: String? { AVCaptureDevice.default(for: .audio)?.localizedName }
 
     func open(_ url: URL) throws {
         file = try AVAudioFile(forWriting: url, settings: [

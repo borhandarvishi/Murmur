@@ -19,6 +19,21 @@ public enum MediaScanner {
         "vob", "3gp", "3g2", "amr", "ape", "wv", "tta", "asf", "rm", "rmvb", "f4v", "mxf", "divx", "ac3", "dts", "caf",
     ]
 
+    /// The usual ones, to show what can be added.
+    public static let videoFormats = ["MP4", "MOV", "M4V", "MKV", "WebM", "AVI"]
+    public static let audioFormats = ["MP3", "M4A", "WAV", "AAC", "FLAC", "OGG", "Opus"]
+
+    /// False for a format that needs ffmpeg on a Mac that has none.
+    public static func canRead(_ format: String) -> Bool {
+        !["mkv", "webm", "avi", "ogg", "opus"].contains(format.lowercased()) || FFmpegAudioStream.executable("ffmpeg") != nil
+    }
+
+    public static func isVideo(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        if ["mkv", "webm", "avi", "flv", "wmv", "ogv", "ts", "mts", "m2ts", "vob", "asf", "rm", "rmvb", "f4v", "mxf", "divx"].contains(ext) { return true }
+        return UTType(filenameExtension: ext)?.conforms(to: .movie) ?? false
+    }
+
     public static func isMedia(_ url: URL) -> Bool {
         let ext = url.pathExtension.lowercased()
         if extraExtensions.contains(ext) { return true }

@@ -185,3 +185,43 @@ private func temporaryFolder() throws -> URL {
         #expect(transcript.speech(after: 25) == nil)
     }
 }
+
+@Suite struct PagingTests {
+    @Test func offersOnlySizesThatMatter() {
+        #expect(Paging.choices(for: 0) == [10])
+        #expect(Paging.choices(for: 10) == [10])
+        #expect(Paging.choices(for: 11) == [10, 20])
+        #expect(Paging.choices(for: 51) == [10, 20, 50, 100])
+        #expect(Paging(total: 15, size: 100, page: 0).size == 20)
+        #expect(Paging(total: 500, size: 100, page: 0).size == 100)
+    }
+
+    @Test func staysInsideTheList() {
+        #expect(Paging(total: 0, size: 10, page: 3).range == 0..<0)
+        #expect(Paging(total: 10, size: 10, page: 1).page == 0)
+        let last = Paging(total: 134, size: 10, page: 99)
+        #expect(last.pages == 14 && last.page == 13 && last.range == 130..<134)
+    }
+
+    @Test func leavesGapsInLongLists() {
+        #expect(Paging(total: 70, size: 10, page: 3).numbers == [0, 1, 2, 3, 4, 5, 6])
+        #expect(Paging(total: 134, size: 10, page: 0).numbers == [0, 1, 2, 3, 4, nil, 13])
+        #expect(Paging(total: 134, size: 10, page: 6).numbers == [0, nil, 5, 6, 7, nil, 13])
+        #expect(Paging(total: 134, size: 10, page: 13).numbers == [0, nil, 9, 10, 11, 12, 13])
+    }
+}
+
+@Suite struct TextSearchTests {
+    private let text = "So tell me how the studio started. It was just the two of us, in a room above a bakery. We had one camera."
+
+    @Test func showsWholeWordsAroundTheMatch() {
+        #expect(TextSearch.excerpt(of: text, around: "BAKERY", reach: 14) == "… room above a bakery. We had one …")
+        #expect(TextSearch.excerpt(of: text, around: "so tell", reach: 8) == "So tell me how …")
+        #expect(TextSearch.excerpt(of: text, around: "kitchen") == nil)
+        #expect(TextSearch.excerpt(of: text, around: "") == nil)
+    }
+
+    @Test func findsPersian() {
+        #expect(TextSearch.excerpt(of: "نسخهٔ جدید سه‌شنبه منتشر شد", around: "سه‌شنبه") == "نسخهٔ جدید سه‌شنبه منتشر شد")
+    }
+}
