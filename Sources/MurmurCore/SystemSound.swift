@@ -12,7 +12,9 @@ public final class SystemSound: @unchecked Sendable {
         public var isEmpty: Bool
     }
 
-    private let queue = DispatchQueue(label: "murmur.system-sound", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "murmur.system-sound", qos: .userInteractive)
+    /// What is done with the sound must not hold up the queue on which it arrives, or parts of it get lost.
+    private let work = DispatchQueue(label: "murmur.system-sound.work", qos: .userInitiated)
     private let onChunk: @Sendable (Chunk) -> Void
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
@@ -58,10 +60,11 @@ public final class SystemSound: @unchecked Sendable {
         }
     }
 
-    private func take(_ samples: [Float]) {
+    func take(_ samples: [Float]) {
         gathered += samples
         guard gathered.count >= sampleRate / 10 else { return }
-        onChunk(Chunk(samples: gathered, level: Microphone.level(gathered), isEmpty: gathered.allSatisfy { $0 == 0 }))
+        let chunk = Chunk(samples: gathered, level: Microphone.level(gathered), isEmpty: gathered.allSatisfy { $0 == 0 })
+        work.async { [onChunk] in onChunk(chunk) }
         gathered.removeAll(keepingCapacity: true)
     }
 

@@ -254,3 +254,18 @@ private func temporaryFolder() throws -> URL {
         #expect(Lyrics.lines(of: [segment(0, "")]).isEmpty)
     }
 }
+
+@Suite struct SystemSoundTests {
+    /// Recognizing takes up to a fifth of a second. The queue on which macOS hands over the sound must not wait for it, or sound is lost.
+    @Test func slowWorkDoesNotHoldUpTheSound() {
+        let done = DispatchSemaphore(value: 0)
+        let sound = SystemSound { _ in
+            usleep(200_000)
+            done.signal()
+        }
+        let start = ContinuousClock.now
+        for _ in 0..<3 { sound.take([Float](repeating: 0.1, count: 1600)) }
+        #expect(ContinuousClock.now - start < .milliseconds(100))
+        for _ in 0..<3 { done.wait() }
+    }
+}
