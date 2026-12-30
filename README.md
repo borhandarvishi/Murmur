@@ -1,1 +1,82 @@
-# Murmur
+<p align="center">
+  <img src="docs/icon.png" width="128" alt="">
+</p>
+<h1 align="center">Murmur</h1>
+<p align="center">Turns videos, audio and meetings into text on your Mac. Nothing is uploaded.</p>
+
+![Murmur playing a video while the transcript follows along](docs/screenshot.png)
+
+## What it does
+
+- **Takes a file, a batch or a whole folder.** Drop them on the window; Murmur works through them in order.
+- **Reads only the sound.** The picture of a video is never decoded, so an hour of 4K is as quick as an hour of audio.
+- **Follows along.** Play a file and the current line and word light up. Click any line to jump there.
+- **Records meetings.** The text appears while people speak, and is refined when you finish.
+- **Exports** text with times, plain text, SRT, WebVTT, CSV and JSON with the time of every word. Files are named after the original and can go next to it or into one folder.
+- **Lets you correct** any line, search the text, and teach it the names and terms you use.
+- **Speaks many languages.** Persian, English, Russian and Ukrainian are included. Dozens more download from inside the app, about 35 MB each.
+
+On an M1 MacBook Pro, one file runs at about 60 times real time and four at once at about 140 times, measured with synthetic English speech.
+
+## Requirements
+
+- A Mac with Apple silicon
+- macOS 15 or newer
+- Optional: [FFmpeg](https://ffmpeg.org) (`brew install ffmpeg`) for formats macOS can't read, such as MKV, WebM and AVI
+
+## Install
+
+There is no notarized release yet. Build it yourself, or open a build from someone you trust: macOS will block it the first time, and you allow it under **System Settings › Privacy & Security › Open Anyway**.
+
+Murmur asks for access only when it needs it:
+
+| Permission | When |
+| --- | --- |
+| Microphone | You start a recording |
+| Desktop, Documents, Downloads, external disks | You add files from there |
+
+It goes online only to download a language you pick.
+
+## Build
+
+You need the command line tools (`xcode-select --install`), not Xcode.
+
+```bash
+git clone https://github.com/borhandarvishi/Murmur.git
+cd Murmur
+Scripts/setup.sh     # once: fetches the engine and models, builds the engine
+Scripts/build.sh     # makes build/Murmur.app
+open build/Murmur.app
+```
+
+`setup.sh` uses your Rust if you have it and otherwise puts a copy inside this folder. `Scripts/test.sh` runs the tests, and `Scripts/package.sh` makes a disk image.
+
+## How it is built
+
+| Folder | Contents |
+| --- | --- |
+| `Sources/Murmur` | The SwiftUI app: windows, library and queue, player, recorder |
+| `Sources/MurmurCore` | Everything without a window: reading audio, recognition, languages, export |
+| `Sources/CTinyASR` | The bridge to the engine's C interface |
+| `Tests` | Tests for `MurmurCore`, including real speech through real containers |
+| `Scripts` | Setup, build, test and packaging |
+
+Transcripts are kept in `~/Library/Application Support/Murmur`, recordings in `~/Music/Murmur`.
+
+## Limits
+
+- It doesn't tell speakers apart yet.
+- A file is transcribed in one language. A Persian file may contain English words.
+- Singing and heavy background music are much harder for it than speech.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `Scripts/test.sh` before you open one, and describe what a user would notice.
+
+## License
+
+Copyright © 2026 Borhan Darvishi
+
+Murmur is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes without any warranty.
+
+It builds on [TinyASR](https://github.com/dkaraush/tinyasr) and others; see [THIRD_PARTY.md](THIRD_PARTY.md).
