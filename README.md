@@ -4,18 +4,22 @@
 <h1 align="center">Murmur</h1>
 <p align="center">Turns videos, audio and meetings into text on your Mac. Nothing is uploaded.</p>
 
-![Murmur playing a video while the transcript follows along](docs/screenshot.png)
+![A video playing while the transcript follows along](docs/screenshot.png)
+
+![A folder of projects](docs/library.png)
 
 ## What it does
 
-- **Takes a file, a batch or a whole folder.** Drop them on the window; Murmur works through them in order.
+- **Takes a file, a batch or a whole folder.** Drop them on the window, pick a language and a folder, and Murmur works through them in order.
+- **Keeps projects in order.** Folders, sorting, renaming, and a search that looks inside every transcript.
 - **Reads only the sound.** The picture of a video is never decoded, so an hour of 4K is as quick as an hour of audio.
 - **Shows the sound as a flock.** Birds gather where people speak and leave the silences empty, so you see where to jump.
 - **Follows along.** Play a file and the spoken word is marked. Click any word to hear it, or skip the silences.
-- **Records meetings.** The text appears while people speak, and is refined when you finish.
+- **Records meetings.** Pick the language and start. The text appears while people speak, pauses when you do, and is refined when you finish.
 - **Exports** text with times, plain text, SRT, WebVTT, CSV and JSON with the time of every word. Files are named after the original and can go next to it or into one folder.
-- **Lets you correct** any line with a double-click, search the text, and teach it the names and terms you use.
+- **Lets you correct** any line with a double-click, and teach it the names and terms you use.
 - **Speaks many languages.** Persian, English, Russian and Ukrainian are included. Dozens more download from inside the app, about 35 MB each.
+- **Has two skies.** Sunrise in light mode, sunset in dark. The sun crosses the horizon as a recording plays.
 
 On an M1 MacBook Pro, one file runs at about 60 times real time and four at once at about 140 times, measured with synthetic English speech.
 
