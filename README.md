@@ -25,7 +25,7 @@
 - **Listens along.** Play a song or a film in any app and its words appear as large lines that rise as they are spoken, or on a strip over the screen. This sound is never saved.
 - **Exports** text with times, plain text, SRT, WebVTT, CSV and JSON with the time of every word. Files are named after the original and can go next to it or into one folder.
 - **Lets you correct** any line with a double-click, and teach it the names and terms you use.
-- **Speaks many languages.** Persian, English, Russian and Ukrainian are included. Dozens more download from inside the app, about 35 MB each.
+- **Speaks many languages.** English, Russian and Ukrainian are included. Persian, Arabic, Turkish and dozens more download from inside the app, about 35 MB each.
 - **Has two skies.** Sunrise in light mode, sunset in dark. The sun crosses the horizon as a recording plays.
 
 <picture>

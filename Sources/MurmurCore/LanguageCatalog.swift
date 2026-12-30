@@ -29,7 +29,7 @@ public enum LanguageCatalog {
     }
 
     /// The catalog's code for a language, which may name its script or region: "zh" is "zh-Hans".
-    static func language(closestTo code: String) -> String? {
+    public static func language(closestTo code: String) -> String? {
         let all = packs.flatMap(\.languages)
         return all.first { $0 == code } ?? all.first { $0.hasPrefix(code + "-") }
     }

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 COMMIT=8bdecc4d2bdd3eb53f3c7961372f8b102ea86dd0
 RUST=1.101.0 RUST_DATE=2026-12-24 RUST_TARGET=aarch64-apple-darwin
 ENGINE=Vendor/tinyasr
-MODELS="fa.tzf en-ru-uk.tzf silero_vad.onnx tinypar.tpar tinylid.bin"
+MODELS="en-ru-uk.tzf silero_vad.onnx tinypar.tpar tinylid.bin"
 
 [ "$(uname -sm)" = "Darwin arm64" ] || { echo "Murmur needs a Mac with Apple silicon." >&2; exit 1; }
 xcode-select -p >/dev/null 2>&1 || { echo "Install the command line tools first: xcode-select --install" >&2; exit 1; }

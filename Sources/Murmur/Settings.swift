@@ -67,7 +67,7 @@ enum Look: String, CaseIterable, Identifiable {
     init() {
         power = Power(rawValue: store.string(forKey: "power") ?? "") ?? .balanced
         language = store.string(forKey: "language") ?? Self.automatic
-        recentLanguages = store.stringArray(forKey: "recentLanguages") ?? ["fa", "en"]
+        recentLanguages = store.stringArray(forKey: "recentLanguages") ?? Self.firstLanguages
         pageSize = store.object(forKey: "pageSize") as? Int ?? 10
         look = Look(rawValue: store.string(forKey: "look") ?? "") ?? .system
         recordingLanguage = store.string(forKey: "recordingLanguage") ?? Self.systemLanguage
@@ -77,6 +77,13 @@ enum Look: String, CaseIterable, Identifiable {
         formats = (store.stringArray(forKey: "formats")).map { Set($0.compactMap(ExportFormat.init)) } ?? [.timedText, .srt]
         autoExport = store.bool(forKey: "autoExport")
         exportFolder = store.string(forKey: "exportFolder").map { URL(filePath: $0) }
+    }
+
+    /// English and the Mac's own languages, whether they are here yet or not.
+    private static var firstLanguages: [String] {
+        let own = Locale.preferredLanguages.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
+            .compactMap(LanguageCatalog.language(closestTo:))
+        return own.reduce(into: ["en"]) { if $0.count < 4, !$0.contains($1) { $0.append($1) } }
     }
 
     /// The first of the Mac's languages that Murmur knows without a download.
