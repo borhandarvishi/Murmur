@@ -16,18 +16,15 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @Environment(Preferences.self) private var preferences
-    @Environment(PackStore.self) private var packs
 
     var body: some View {
         @Bindable var preferences = preferences
         Form {
-            Section("Language") {
-                Picker("New files", selection: $preferences.language) {
-                    Text("Detect automatically").tag(Preferences.automatic)
-                    Divider()
-                    languages
+            Section {
+                Picker("Look", selection: $preferences.look) {
+                    ForEach(Look.allCases) { Text($0.title).tag($0) }
                 }
-                Picker("Recordings", selection: $preferences.recordingLanguage) { languages }
+                .pickerStyle(.segmented)
             }
             Section {
                 TextField("Names and terms", text: $preferences.vocabulary, prompt: Text("Murmur, Ada, Kubernetes"), axis: .vertical)
@@ -36,7 +33,7 @@ private struct GeneralSettings: View {
             } header: {
                 Text("Names and terms")
             } footer: {
-                note("People, companies and words that come up a lot. Murmur is then more likely to spell them right.")
+                note("Spelled this way in new transcripts.")
             }
             Section {
                 Picker("Speed", selection: $preferences.power) {
@@ -59,10 +56,6 @@ private struct GeneralSettings: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(.ui(14)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var languages: some View {
-        ForEach(packs.languages, id: \.self) { Text(LanguageCatalog.name($0)).tag($0) }
     }
 }
 

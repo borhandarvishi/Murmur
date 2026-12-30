@@ -3,163 +3,126 @@ import MurmurCore
 
 struct ContentView: View {
     @Environment(Library.self) private var library
+    @Environment(Browser.self) private var browser
+    @Environment(Intake.self) private var intake
     @Environment(Recorder.self) private var recorder
+    @Environment(Player.self) private var player
     @Environment(ExportRequest.self) private var exports
     @State private var isDropping = false
+    @State private var name = ""
 
     var body: some View {
+        @Bindable var intake = intake
+        @Bindable var recorder = recorder
         GeometryReader { window in
-            let sky = PageLayout.skyHeight(in: window.size.height)
-            ZStack(alignment: .topLeading) {
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
-                if recorder.phase == .idle, !library.items.isEmpty {
-                    IndexView()
-                        .frame(width: PageLayout.index)
-                        .padding(.top, sky)
-                        .padding(.leading, PageLayout.margin)
-                }
-            }
-            .environment(\.skyHeight, sky)
+            screen
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .environment(\.windowHeight, window.size.height)
         }
         .background(Color.page)
         .foregroundStyle(Color.ink)
         .ignoresSafeArea()
         .dropDestination(for: URL.self) { urls, _ in
-            library.add(urls)
+            intake.present(in: browser.filter)
+            intake.add(urls)
             return true
-        } isTargeted: { isDropping = $0 }
-        .overlay { if isDropping { DropHint() } }
-        .animation(.smooth(duration: 0.18), value: isDropping)
+        } isTargeted: { isDropping = $0 && !recorder.isRunning }
+        .overlay {
+            if isDropping { DropArea(isTargeted: true) {}.ignoresSafeArea().allowsHitTesting(false).transition(.opacity) }
+        }
+        .animation(.smooth(duration: 0.25), value: isDropping)
+        .onChange(of: browser.opened) { _, opened in if opened == nil { Task { await player.open(nil) } } }
+        .sheet(isPresented: $intake.isPresented) { AddSheet() }
+        .sheet(isPresented: $recorder.isAsking) { RecordSheet() }
         .sheet(isPresented: Binding { !exports.ids.isEmpty } set: { if !$0 { exports.ids = [] } }) {
             ExportSheet(items: library.items.filter { exports.ids.contains($0.id) && $0.state == .done })
         }
-        .alert("Murmur", isPresented: Binding { library.message != nil } set: { if !$0 { library.message = nil } }) {
-            Button("OK") {}
-        } message: { Text(library.message ?? "") }
-        .alert("Recording didn’t start", isPresented: Binding { recorder.error != nil } set: { if !$0 { recorder.error = nil } }) {
-            Button("OK") {}
-        } message: { Text(recorder.error ?? "") }
+        .modifier(Questions(name: $name))
     }
 
-    @ViewBuilder private var detail: some View {
-        if recorder.phase != .idle {
+    @ViewBuilder private var screen: some View {
+        if recorder.isRunning {
             RecordingView()
+        } else if let item = library.item(browser.opened) {
+            DetailView(item: item).id(item.id)
         } else if library.items.isEmpty {
             WelcomeView()
-        } else if library.selection.count == 1, let item = library.selectedItems.first {
-            DetailView(item: item).id(item.id)
         } else {
-            SelectionView()
+            LibraryView()
         }
     }
 }
 
-private struct DropHint: View {
-    var body: some View {
-        VStack(spacing: 20) {
-            CommaView(height: 110)
-            Text("Let go, and it will be written down").font(.ui(28))
-        }
-        .foregroundStyle(Color.ink)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.page.opacity(0.94))
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .transition(.opacity)
+/// The small questions and messages of the app.
+private struct Questions: ViewModifier {
+    @Binding var name: String
+    @Environment(Library.self) private var library
+    @Environment(Browser.self) private var browser
+    @Environment(Recorder.self) private var recorder
+
+    func body(content: Content) -> some View {
+        let deleting = library.items.filter { browser.deleting.contains($0.id) }
+        content
+            .confirmationDialog(deleting.count == 1 ? "Delete “\(deleting[0].title)”?" : "Delete \(deleting.count) projects?",
+                                isPresented: Binding { !browser.deleting.isEmpty } set: { if !$0 { browser.deleting = [] } }) {
+                let ids = browser.deleting
+                Button("Delete", role: .destructive) { browser.delete(ids, withRecordings: false) }
+                if deleting.contains(where: { $0.kind == .recording }) {
+                    Button("Delete with Its Sound", role: .destructive) { browser.delete(ids, withRecordings: true) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(deleting.contains { $0.kind == .recording } ? "The recorded sound stays in Music › Murmur unless you delete it too." : "Your original files stay.")
+            }
+            .onChange(of: browser.naming) { _, naming in
+                name = switch naming {
+                case .item(let id): library.item(id)?.title ?? ""
+                case .folder(let id): library.folders.first { $0.id == id }?.name ?? ""
+                default: ""
+                }
+            }
+            .alert(isNewFolder ? "New folder" : "Rename", isPresented: Binding { browser.naming != nil } set: { if !$0 { browser.naming = nil } }) {
+                TextField("Name", text: $name)
+                Button(isNewFolder ? "Create" : "Rename") { browser.name(name) }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Murmur", isPresented: Binding { library.message != nil } set: { if !$0 { library.message = nil } }) {
+                Button("OK") {}
+            } message: { Text(library.message ?? "") }
+            .alert("The microphone isn’t recording", isPresented: Binding { recorder.error != nil } set: { if !$0 { recorder.error = nil } }) {
+                Button("OK") {}
+            } message: { Text(recorder.error ?? "") }
     }
+
+    private var isNewFolder: Bool { if case .newFolder = browser.naming { true } else { false } }
 }
 
-/// Shown before the first file.
+/// Shown before the first project.
 struct WelcomeView: View {
     @Environment(Recorder.self) private var recorder
-    @Environment(\.chooseMedia) private var chooseMedia
+    @Environment(Intake.self) private var intake
     @Environment(\.accessibilityReduceMotion) private var isStill
-    @State private var opened = Date.now
-    @State private var isGathering = true
-
-    private static let gathering = 3.2
+    @State private var gathered = 0.0
 
     var body: some View {
         HStack(spacing: 30) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Murmur").font(.ui(64)).tracking(-1)
-                Text("Turns what people say into text you can read, search and keep. Drop a video, a recording or a whole folder anywhere in this window.")
-                    .font(.ui(19)).lineSpacing(5).frame(maxWidth: 430, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 14)
+                Text("Speech into text, on this Mac.").font(.ui(21)).padding(.top, 8)
                 HStack(spacing: 12) {
-                    Button("Choose files") { chooseMedia() }.buttonStyle(PrimaryButton())
-                    Button("Record a meeting") { recorder.start() }.buttonStyle(SoftButton())
+                    Button { intake.present(in: .all) } label: { Label("Add files", systemImage: "plus") }.buttonStyle(PrimaryButton())
+                    Button { recorder.ask() } label: { Label("Record", systemImage: "mic") }.buttonStyle(SoftButton())
                 }
-                .padding(.top, 30)
-                HStack(spacing: 18) {
-                    Text("Nothing leaves this Mac.")
-                    SettingsLink { Text("Settings") }.buttonStyle(WordButton())
-                }
-                .font(.ui(15))
-                .padding(.top, 34)
+                .padding(.top, 28)
+                FormatList().padding(.top, 40)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !isGathering)) { moment in
-                let part = min(moment.date.timeIntervalSince(opened) / Self.gathering, 1)
-                MarkView(gathered: isStill || !isGathering ? 1 : part, color: .ink)
-            }
-            .frame(maxWidth: 430, maxHeight: 560)
+            MarkView(gathered: isStill ? 1 : gathered, color: .ink)
+                .frame(maxWidth: 430, maxHeight: 560)
+                .onAppear { withAnimation(.linear(duration: 3)) { gathered = 1 } }
         }
         .padding(.horizontal, 80)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { SkyView() }
-        .task {
-            try? await Task.sleep(for: .seconds(Self.gathering))
-            isGathering = false
-        }
-    }
-}
-
-/// Shown while several files, or none, are selected.
-struct SelectionView: View {
-    @Environment(Library.self) private var library
-    @Environment(ExportRequest.self) private var exports
-
-    var body: some View {
-        let items = library.selectedItems
-        let done = items.filter { $0.state == .done }
-        Page(title: items.isEmpty ? "Murmur" : "\(files(items.count)) selected") {
-            if !items.isEmpty { Text(done.isEmpty ? "None is ready yet" : "\(done.count) ready, \(clock(done.reduce(0) { $0 + $1.duration })) in total") }
-        } actions: {
-            if !items.isEmpty {
-                Menu("Copy") {
-                    Button("With Times") { library.copy(done, timed: true) }
-                    Button("Text Only") { library.copy(done, timed: false) }
-                }
-                .menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden).fixedSize().disabled(done.isEmpty)
-                Button("Export") { exports.ids = library.selection }.buttonStyle(PrimaryButton()).disabled(done.isEmpty)
-            }
-        } sound: {
-            FlockGroup(recordings: done.prefix(12).compactMap { $0.transcript?.waveform })
-        } content: {
-            if items.isEmpty {
-                Notice(title: "Pick a file", detail: "Hold Command or Shift to pick several and export them together.") {}
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(items) { item in
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(item.title).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 20)
-                                Text(item.state == .done ? clock(item.duration) : "Not ready").foregroundStyle(Color.inkSoft)
-                            }
-                            .font(.ui(17))
-                            .padding(.vertical, 10)
-                            .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
-                        }
-                    }
-                    .padding(.leading, 28)
-                    .frame(maxWidth: 640)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .scrollIndicators(.never)
-            }
-        }
     }
 }

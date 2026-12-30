@@ -1,24 +1,28 @@
 import SwiftUI
 import MurmurCore
 
-/// The app's colors: a page under an evening sky, or under a night sky.
+/// The app's colors: a page under a sunrise, or under a sunset.
 extension Color {
-    static let ink = adaptive(light: 0x1A2238, dark: 0xECE8DC)
-    static let inkSoft = adaptive(light: 0x4F5872, dark: 0xA3ABC2)
-    static let inkFaint = adaptive(light: 0x6A7289, dark: 0x838BA4)
-    static let page = adaptive(light: 0xF3F5F7, dark: 0x10131C)
-    static let raised = adaptive(light: 0xE4E8EE, dark: 0x1E2436)
-    static let hairline = adaptive(light: 0xCBD1DB, dark: 0x2C3349)
-    static let accent = adaptive(light: 0x6D3D63, dark: 0xDCA3CD)
-    static let alarm = adaptive(light: 0x9E3630, dark: 0xF19C8C)
+    static let ink = adaptive(light: 0x1A2238, dark: 0xF5E9DC)
+    static let inkSoft = adaptive(light: 0x4F5872, dark: 0xC0AFB9)
+    static let inkFaint = adaptive(light: 0x6A7289, dark: 0x9C8A99)
+    static let page = adaptive(light: 0xF3F5F7, dark: 0x150F1A)
+    static let raised = adaptive(light: 0xE4E8EE, dark: 0x2A1F31)
+    static let hairline = adaptive(light: 0xCBD1DB, dark: 0x3B2D42)
+    static let accent = adaptive(light: 0x6D3D63, dark: 0xF0A566)
+    static let alarm = adaptive(light: 0x9E3630, dark: 0xFF9C80)
     /// The pen that marks the spoken word, and what is written under it.
-    static let marker = adaptive(light: 0xF3E14C, dark: 0xE9D658)
+    static let marker = adaptive(light: 0xF3E14C, dark: 0xF6B65C)
+    /// The microphone is on.
+    static let live = Color(.sRGB, red: 0.91, green: 0.3, blue: 0.24)
     static let marked = Color(.sRGB, red: 0.102, green: 0.133, blue: 0.22)
 
     fileprivate static let sky: [(Color, Double)] = [
-        (adaptive(light: 0x8B9AB8, dark: 0x0C1020), 0), (adaptive(light: 0xB3B9CC, dark: 0x1B2342), 0.4),
-        (adaptive(light: 0xD9D3D6, dark: 0x3A3355), 0.68), (adaptive(light: 0xEFE6BF, dark: 0x5B4358), 0.86), (page, 1),
+        (adaptive(light: 0x8B9AB8, dark: 0x15152F), 0), (adaptive(light: 0xB3B9CC, dark: 0x352453), 0.36),
+        (adaptive(light: 0xD9D3D6, dark: 0x74305C), 0.62), (adaptive(light: 0xEBDDC6, dark: 0xB4484A), 0.79),
+        (adaptive(light: 0xEFE6BF, dark: 0xD8743C), 0.89), (page, 1),
     ]
+    fileprivate static let sun = adaptive(light: 0xFFF8DC, dark: 0xFFC772)
 
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -29,10 +33,42 @@ extension Color {
     }
 }
 
-/// Fades into the page at its lower edge.
+/// Fades into the page at its lower edge, where the sun is.
 struct SkyView: View {
+    var sunFollowsPlayer = false
+
     var body: some View {
         LinearGradient(stops: Color.sky.map { .init(color: $0.0, location: $0.1) }, startPoint: .top, endPoint: .bottom)
+            .overlay { if sunFollowsPlayer { TravelingSun() } else { Sun(place: 0.74) } }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+/// Crosses the horizon while a recording plays.
+private struct TravelingSun: View {
+    @Environment(Player.self) private var player
+
+    var body: some View { Sun(place: 0.09 + 0.875 * player.progress) }
+}
+
+private struct Sun: View {
+    /// Across the sky, from 0 to 1.
+    let place: Double
+
+    var body: some View {
+        GeometryReader { sky in
+            let horizon = sky.size.height * 0.9, x = place * sky.size.width
+            ZStack {
+                RadialGradient(colors: [.sun.opacity(0.6), .sun.opacity(0.18), .sun.opacity(0)], center: .center, startRadius: 0, endRadius: 210)
+                    .frame(width: 620, height: 420)
+                    .scaleEffect(y: 0.62)
+                Circle().fill(Color.sun).frame(width: 54, height: 54).opacity(0.9)
+                    .mask(alignment: .top) { Rectangle().frame(height: 30) }
+            }
+            .position(x: x, y: horizon)
+            .mask { LinearGradient(stops: [.init(color: .black, location: 0.9), .init(color: .clear, location: 0.985)], startPoint: .top, endPoint: .bottom) }
+        }
     }
 }
 

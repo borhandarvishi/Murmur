@@ -58,9 +58,14 @@ enum Mark {
 }
 
 /// Draws the mark. `gathered` goes from 0, birds all over the sky, to 1.
-struct MarkView: View {
+struct MarkView: View, Animatable {
     var gathered = 1.0
     var color = Color.primary
+
+    var animatableData: Double {
+        get { gathered }
+        set { gathered = newValue }
+    }
 
     var body: some View {
         Canvas { context, size in

@@ -67,11 +67,11 @@ final class Flock {
     }
 
     /// The birds of one moment of a live recording, which drifts to the left while new ones arrive.
-    static func drawLive(_ context: GraphicsContext, size: CGSize, sounds: [Recorder.Sound], head: Double, now: Date, isStill: Bool) {
+    static func drawLive(_ context: GraphicsContext, size: CGSize, sounds: [Recorder.Sound], head: Double, elapsed: Double, isStill: Bool) {
         let speed = 16.0
         var path = Path()
         for sound in sounds where sound.level > 0.1 {
-            let age = now.timeIntervalSince(sound.time)
+            let age = elapsed - sound.time
             guard age >= 0, head - age * speed > -10 else { continue }
             var random = SeededRandom(sound.id)
             for _ in 0..<Int(pow(Double(sound.level), 1.3) * 4.5 + .random(in: 0..<1, using: &random)) {
@@ -79,7 +79,7 @@ final class Flock {
                 let bird = bird(x: Double(sound.id) * speed / 10, level: Double(sound.level), height: size.height, &random)
                 let arrival = isStill ? 1 : min(age / 1.4, 1), settled = 1 - pow(1 - arrival, 3)
                 let near = isStill ? 0 : exp(-pow(age * speed / 62, 2))
-                let turn = bird.phase + now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000) * bird.pace
+                let turn = bird.phase + elapsed * bird.pace
                 path.addPath(Comma.path, transform: Comma.placed(
                     x: head - age * speed + .random(in: -4...4, using: &random) + cos(turn) * near * 8,
                     y: bird.y - (1 - settled) * 16 + sin(turn * 0.8) * near * 7,
@@ -200,18 +200,4 @@ struct FlockTimeline: View {
     }
 
     private func speed(_ rate: Float) -> String { String(format: "%g×", rate) }
-}
-
-/// The sound of several recordings beside each other, only to look at.
-struct FlockGroup: View {
-    let recordings: [[Float]]
-    @State private var flock = Flock()
-
-    var body: some View {
-        let levels = Array(recordings.joined(separator: Array(repeating: 0, count: max(recordings.joined().count / 40, 1))))
-        Canvas { context, size in
-            flock.draw(context, size: size, levels: levels, heard: 1, played: 1, stir: 0, time: 0)
-        }
-        .accessibilityHidden(true)
-    }
 }

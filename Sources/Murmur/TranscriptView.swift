@@ -64,16 +64,11 @@ struct TranscriptView: View {
                                          if let text { edit(segment, text) }
                                      })
                     }
-                    if canEdit {
-                        Text("Click a word to hear it. Double-click to correct it.")
-                            .font(.ui(14)).foregroundStyle(Color.inkFaint)
-                            .environment(\.layoutDirection, .leftToRight)
-                    }
                     Color.clear.frame(height: 40).id(Self.end)
                 }
                 .padding(.top, 4)
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 800)
+                .frame(maxWidth: .infinity, alignment: player.hasPicture ? .leading : .center)
                 .direction(of: transcript.language)
             }
             .scrollIndicators(.never)
@@ -172,6 +167,9 @@ private struct ParagraphRow: View {
     let endEdit: (Int, String?) -> Void
 
     @Environment(Library.self) private var library
+    @State private var isHovered = false
+    /// The word under the pointer.
+    @State private var pointed: Place?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
@@ -191,14 +189,29 @@ private struct ParagraphRow: View {
             .font(.transcript(language, 20))
             .lineSpacing(LanguageCatalog.isRightToLeft(language) ? 9 : 8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                if isHovered, editing == nil {
+                    if let beginEdit {
+                        Button("Correct", systemImage: "pencil") { beginEdit((pointed ?? spokenHere ?? Place(segment: paragraph.id)).segment) }
+                            .help("Correct (double-click a line)")
+                    }
+                    Button("Copy", systemImage: "doc.on.doc") { library.copyText(paragraph.segments.map(\.text).joined(separator: " ")) }.help("Copy")
+                }
+            }
+            .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 14)).foregroundStyle(Color.inkSoft)
+            .frame(width: 46, alignment: .trailing)
         }
+        .contentShape(.rect)
+        .onHover { isHovered = $0 }
         .id(paragraph.id)
     }
+
+    private var spokenHere: Place? { spoken.flatMap { place in paragraph.segments.contains { $0.id == place.segment } ? place : nil } }
 
     @ViewBuilder private func text(_ segments: ArraySlice<Segment>) -> some View {
         Group {
             if search.isEmpty {
-                words(segments).textRenderer(WordMarker(spoken: spoken))
+                words(segments).textRenderer(WordMarker(spoken: spoken, pointed: pointed))
             } else {
                 Text(found(segments))
             }
@@ -209,6 +222,10 @@ private struct ParagraphRow: View {
                 Color.clear
                     .contentShape(.rect)
                     .pointerStyle(.link)
+                    .onContinuousHover { phase in
+                        let place: Place? = if case .active(let point) = phase { self.place(at: point, layouts, area) } else { nil }
+                        if place != pointed { pointed = place }
+                    }
                     .onTapGesture(count: 2, coordinateSpace: .local) { point in
                         beginEdit?((place(at: point, layouts, area) ?? Place(segment: segments.first!.id)).segment)
                     }
@@ -275,12 +292,18 @@ private struct ParagraphRow: View {
 /// Draws a stroke of yellow marker under the spoken word.
 private struct WordMarker: TextRenderer {
     let spoken: Place?
+    let pointed: Place?
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout {
-            for run in line where spoken != nil && run[Place.self] == spoken {
+            for run in line {
+                guard let place = run[Place.self], place == spoken || place == pointed else { continue }
                 let word = run.typographicBounds.rect
-                context.fill(Path(word.insetBy(dx: -3, dy: word.height * 0.06)), with: .color(.marker))
+                if place == spoken {
+                    context.fill(Path(word.insetBy(dx: -3, dy: word.height * 0.06)), with: .color(.marker))
+                } else {
+                    context.fill(Path(CGRect(x: word.minX, y: word.maxY - 2, width: word.width, height: 1.5)), with: .color(.ink))
+                }
             }
         }
         for line in layout { context.draw(line) }

@@ -15,6 +15,9 @@ import MurmurCore
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
 
     var skipsSilences = false
+    /// Set by whoever knows how long the recording is; from 0 to 1.
+    var progress: Double { length > 0 ? min(time / length, 1) : 0 }
+    var length = 0.0
     /// Where people speak, for skipping the rest.
     @ObservationIgnored var transcript: Transcript?
 
@@ -41,7 +44,7 @@ import MurmurCore
         guard url != self.url else { return }
         self.url = url
         player.replaceCurrentItem(with: nil)
-        (time, hasPicture, isPlayable) = (0, false, false)
+        (time, hasPicture, isPlayable, length, transcript) = (0, false, false, 0, nil)
         guard let url else { return }
         let asset = AVURLAsset(url: url)
         let playable = (try? await asset.load(.isPlayable)) ?? false

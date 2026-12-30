@@ -1,15 +1,21 @@
 import SwiftUI
 
-/// Every screen is a page under a sky: the title and the sound above, the text below.
-struct Page<Facts: View, Actions: View, Sound: View, Content: View>: View {
+/// Every screen is a page under a sky: the title and the sound above, the rest below.
+struct Page<Crumb: View, Facts: View, Actions: View, Sound: View, Content: View>: View {
     let title: String
-    /// Leaves room for the list of files on the left.
-    var hasIndex = true
+    /// Of the window's height.
+    var skyShare = 0.38
+    /// The sun moves with the playhead.
+    var sunFollowsPlayer = false
+    /// Small, above the title.
+    @ViewBuilder let crumb: Crumb
     @ViewBuilder let facts: Facts
     @ViewBuilder let actions: Actions
     @ViewBuilder let sound: Sound
     @ViewBuilder let content: Content
-    @Environment(\.skyHeight) private var skyHeight
+    @Environment(\.windowHeight) private var windowHeight
+
+    private var skyHeight: Double { min(max(windowHeight * skyShare, 210), 330) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,55 +25,52 @@ struct Page<Facts: View, Actions: View, Sound: View, Content: View>: View {
                         .accessibilityAddTraits(.isHeader)
                     HStack(spacing: 14) { facts }.font(.ui(15)).fixedSize()
                     Spacer(minLength: 0)
-                    HStack(alignment: .firstTextBaseline, spacing: 22) { actions }.fixedSize()
+                    HStack(alignment: .firstTextBaseline, spacing: 20) { actions }.fixedSize()
                 }
                 .frame(height: 46)
-                .padding(.top, 38)
+                .padding(.top, 50)
                 sound.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, PageLayout.margin)
-            .padding(.bottom, 22)
+            .overlay(alignment: .top) { HStack(spacing: 14) { crumb }.frame(height: 26).padding(.top, 28) }
+            .padding(.horizontal, Self.margin)
+            .padding(.bottom, 24)
             .frame(height: skyHeight)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.leading, hasIndex ? PageLayout.margin + PageLayout.index + 30 : PageLayout.margin)
-                .padding(.trailing, PageLayout.margin)
+                .padding(.horizontal, Self.margin)
         }
-        .background(alignment: .top) { SkyView().frame(height: skyHeight) }
+        .background(alignment: .top) { SkyView(sunFollowsPlayer: sunFollowsPlayer).frame(height: skyHeight) }
     }
-}
 
-enum PageLayout {
-    static let margin = 40.0
-    static let index = 210.0
-
-    static func skyHeight(in window: Double) -> Double { min(max(window * 0.38, 230), 320) }
+    private static var margin: Double { 40 }
 }
 
 extension EnvironmentValues {
-    private struct Key: @MainActor EnvironmentKey { static let defaultValue = 300.0 }
+    private struct Key: @MainActor EnvironmentKey { static let defaultValue = 800.0 }
 
-    var skyHeight: Double {
+    var windowHeight: Double {
         get { self[Key.self] }
         set { self[Key.self] = newValue }
     }
 }
 
-/// Something to say instead of a transcript.
+/// Something to say instead of a list or a transcript.
 struct Notice<Action: View>: View {
     let title: String
-    let detail: String
+    var detail = ""
     @ViewBuilder var action: Action
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(spacing: 6) {
             Text(title).font(.ui(24))
-            Text(detail).font(.ui(16)).foregroundStyle(Color.inkSoft).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            if !detail.isEmpty {
+                Text(detail).font(.ui(16)).foregroundStyle(Color.inkSoft).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             action.padding(.top, 14)
         }
-        .frame(maxWidth: 460, alignment: .leading)
-        .padding(.top, 8)
-        .padding(.leading, 28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: 420)
+        .padding(.top, 36)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

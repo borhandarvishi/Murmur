@@ -4,29 +4,35 @@ import MurmurCore
 /// The microphone is on: birds arrive with the sound, and the text appears as people speak.
 struct RecordingView: View {
     @Environment(Recorder.self) private var recorder
-    @Environment(Preferences.self) private var preferences
+    @State private var isDiscarding = false
 
     var body: some View {
-        Page(title: "Recording", hasIndex: false) {
-            Text(LanguageCatalog.name(preferences.recordingLanguage))
+        let isLive = recorder.phase == .recording || recorder.phase == .paused
+        Page(title: recorder.title) {
+        } facts: {
+            Text(LanguageCatalog.name(recorder.language))
         } actions: {
-            Button(recorder.phase == .saving ? "Saving…" : "Finish") { Task { await recorder.stop() } }
-                .buttonStyle(PrimaryButton())
-                .disabled(recorder.phase != .recording)
+            Button("Discard") { isDiscarding = true }.buttonStyle(WordButton()).disabled(!isLive)
+            Button { recorder.togglePause() } label: {
+                Label(recorder.phase == .paused ? "Go on" : "Pause", systemImage: recorder.phase == .paused ? "mic.fill" : "pause.fill")
+            }
+            .buttonStyle(SoftButton()).disabled(!isLive)
+            Button { Task { await recorder.stop() } } label: {
+                Label(recorder.phase == .saving ? "Saving…" : "Finish", systemImage: "stop.fill")
+            }
+            .buttonStyle(PrimaryButton()).disabled(!isLive)
         } sound: {
             LiveFlock()
         } content: {
             if let transcript = recorder.transcript, !transcript.segments.isEmpty {
                 TranscriptView(transcript: transcript, followsEnd: true)
-                    .frame(maxWidth: 720)
-                    .frame(maxWidth: .infinity)
             } else {
-                Text(recorder.phase == .recording ? "Go ahead, it’s listening." : "Getting the microphone ready…")
-                    .font(.ui(24))
-                    .foregroundStyle(Color.inkSoft)
-                    .padding(.top, 12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                Notice(title: recorder.phase == .starting ? "Starting…" : "Listening") {}
             }
+        }
+        .confirmationDialog("Discard this recording?", isPresented: $isDiscarding) {
+            Button("Discard", role: .destructive) { Task { await recorder.discard() } }
+            Button("Keep Recording", role: .cancel) {}
         }
     }
 }
@@ -37,18 +43,21 @@ private struct LiveFlock: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: recorder.phase != .recording)) { moment in
+            let elapsed = recorder.elapsed(at: moment.date)
             Canvas { context, size in
-                Flock.drawLive(context, size: size, sounds: recorder.sounds, head: size.width - 60, now: moment.date, isStill: isStill)
+                Flock.drawLive(context, size: size, sounds: recorder.sounds, head: size.width - 64, elapsed: elapsed, isStill: isStill)
             }
-            .overlay(alignment: .trailing) {
-                Rectangle().fill(Color.ink).frame(width: 1).padding(.trailing, 60)
-            }
+            .overlay(alignment: .trailing) { Rectangle().fill(Color.ink).frame(width: 1).padding(.trailing, 64) }
             .overlay(alignment: .topTrailing) {
-                Text(clock(recorder.phase == .starting ? 0 : moment.date.timeIntervalSince(recorder.startedAt)))
-                    .font(.ui(14))
-                    .foregroundStyle(Color.page)
-                    .frame(width: 60, height: 24)
-                    .background(Color.ink)
+                HStack(spacing: 7) {
+                    Circle().fill(recorder.phase == .recording ? Color.live : .clear).strokeBorder(Color.page, lineWidth: recorder.phase == .recording ? 0 : 1)
+                        .frame(width: 8, height: 8)
+                    Text(clock(elapsed))
+                }
+                .font(.ui(14))
+                .foregroundStyle(Color.page)
+                .frame(minWidth: 64, minHeight: 24)
+                .background(Color.ink)
             }
         }
         .accessibilityHidden(true)

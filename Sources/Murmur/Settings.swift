@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import MurmurCore
 
@@ -15,13 +15,29 @@ enum Power: String, CaseIterable, Identifiable {
     }
     var explanation: String {
         switch self {
-        case .quiet: "One file on the efficiency cores. Slower, but your Mac stays cool and free."
-        case .balanced: "Two files at once. Leaves room for your other work."
-        case .fast: "Four files at once. Uses everything your Mac has."
+        case .quiet: "One file at a time. The Mac stays cool."
+        case .balanced: "Two files at a time."
+        case .fast: "Four files at a time, with all the Mac has."
         }
     }
     var files: Int { self == .quiet ? 1 : self == .balanced ? 2 : 4 }
     var threads: Int { self == .quiet ? 1 : 2 }
+}
+
+/// Light is a sunrise, dark is a sunset.
+enum Look: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: String { rawValue }
+    var title: String { self == .system ? "Same as Mac" : self == .light ? "Sunrise" : "Sunset" }
+
+    func apply() {
+        NSApp.appearance = switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
 }
 
 /// The user's preferences, kept in UserDefaults.
@@ -32,6 +48,11 @@ enum Power: String, CaseIterable, Identifiable {
     var power: Power { didSet { store.set(power.rawValue, forKey: "power") } }
     /// A language code, or `automatic`.
     var language: String { didSet { store.set(language, forKey: "language") } }
+    /// The languages chosen last, for quick choosing.
+    private(set) var recentLanguages: [String] { didSet { store.set(recentLanguages, forKey: "recentLanguages") } }
+    /// How many projects the library shows at once.
+    var pageSize: Int { didSet { store.set(pageSize, forKey: "pageSize") } }
+    var look: Look { didSet { store.set(look.rawValue, forKey: "look"); look.apply() } }
     var recordingLanguage: String { didSet { store.set(recordingLanguage, forKey: "recordingLanguage") } }
     var vocabulary: String { didSet { store.set(vocabulary, forKey: "vocabulary") } }
     var formats: Set<ExportFormat> { didSet { store.set(formats.map(\.rawValue), forKey: "formats") } }
@@ -43,6 +64,9 @@ enum Power: String, CaseIterable, Identifiable {
     init() {
         power = Power(rawValue: store.string(forKey: "power") ?? "") ?? .balanced
         language = store.string(forKey: "language") ?? Self.automatic
+        recentLanguages = store.stringArray(forKey: "recentLanguages") ?? ["fa", "en"]
+        pageSize = store.object(forKey: "pageSize") as? Int ?? 10
+        look = Look(rawValue: store.string(forKey: "look") ?? "") ?? .system
         recordingLanguage = store.string(forKey: "recordingLanguage") ?? Self.systemLanguage
         vocabulary = store.string(forKey: "vocabulary") ?? ""
         formats = (store.stringArray(forKey: "formats")).map { Set($0.compactMap(ExportFormat.init)) } ?? [.timedText, .srt]
@@ -55,6 +79,11 @@ enum Power: String, CaseIterable, Identifiable {
         let installed = Folders.models.installedLanguages
         return Locale.preferredLanguages.lazy.compactMap { Locale(identifier: $0).language.languageCode?.identifier }
             .first(where: installed.contains) ?? "en"
+    }
+
+    func remember(_ language: String) {
+        guard language != Self.automatic, !recentLanguages.contains(language) else { return }
+        recentLanguages = [language] + recentLanguages.prefix(3)
     }
 
     var sortedFormats: [ExportFormat] { ExportFormat.allCases.filter(formats.contains) }

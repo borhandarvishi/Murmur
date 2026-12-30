@@ -6,13 +6,12 @@ import MurmurCore
 struct DetailView: View {
     let item: MediaItem
     @Environment(Library.self) private var library
-    @Environment(PackStore.self) private var packs
     @Environment(Player.self) private var player
-    @Environment(Preferences.self) private var preferences
+    @Environment(Browser.self) private var browser
     @Environment(ExportRequest.self) private var exports
-    @Environment(\.openSettings) private var openSettings
     @State private var search = ""
     @State private var redoLanguage: String??
+    @State private var isPickingLanguage = false
     @State private var hasCopied = false
     @State private var isFinding = false
     @FocusState private var isFindFocused: Bool
@@ -20,7 +19,9 @@ struct DetailView: View {
     @State private var dragStart: Double?
 
     var body: some View {
-        Page(title: item.title) {
+        Page(title: item.title, sunFollowsPlayer: true) {
+            crumb
+        } facts: {
             facts
         } actions: {
             actions
@@ -36,12 +37,14 @@ struct DetailView: View {
                 if player.hasPicture { side }
             }
         }
-        .onChange(of: item.transcript, initial: true) { player.transcript = item.transcript }
         .task {
             item.findMovedFile()
             library.hurry(item)
             await player.open(item.exists ? item.url : nil)
+            (player.transcript, player.length) = (item.transcript, item.duration)
+            if !browser.openedQuery.isEmpty { (search, isFinding) = (browser.openedQuery, true) }
         }
+        .onChange(of: item.transcript) { (player.transcript, player.length) = (item.transcript, item.duration) }
         .onDisappear { player.pause() }
         .confirmationDialog("Transcribe again?", isPresented: Binding { redoLanguage != nil } set: { if !$0 { redoLanguage = nil } }) {
             Button("Transcribe Again", role: .destructive) { if let redoLanguage { library.redo([item], language: redoLanguage) } }
@@ -52,6 +55,25 @@ struct DetailView: View {
     }
 
     // MARK: Header
+
+    @ViewBuilder private var crumb: some View {
+        Button { browser.close() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
+                Text(library.folders.first { $0.id == item.place && browser.filter == .folder($0.id) }?.name ?? "All projects")
+            }
+        }
+        .buttonStyle(WordButton())
+        Spacer()
+        ForEach([-1, 1], id: \.self) { step in
+            let next = browser.neighbor(step)
+            Button(step < 0 ? "Previous" : "Next", systemImage: step < 0 ? "chevron.up" : "chevron.down") { if let next { browser.open(next) } }
+                .labelStyle(.iconOnly).buttonStyle(WordButton())
+                .keyboardShortcut(step < 0 ? .upArrow : .downArrow)
+                .help(next?.title ?? "")
+                .disabled(next == nil)
+        }
+    }
 
     @ViewBuilder private var facts: some View {
         if item.state == .working { Text("Writing, \(Int(item.progress * 100))%") }
@@ -80,6 +102,14 @@ struct DetailView: View {
         }
         .menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden)
         .disabled(item.transcript == nil)
+        Menu("More", systemImage: "ellipsis") {
+            Button("Rename…") { browser.naming = .item(item.id) }
+            Menu("Move to") { MoveMenu(ids: [item.id]) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            Divider()
+            Button("Delete…", role: .destructive) { browser.deleting = [item.id] }
+        }
+        .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden)
         Button("Export") { exports.ids = [item.id] }
             .buttonStyle(PrimaryButton())
             .disabled(item.state != .done)
@@ -95,26 +125,21 @@ struct DetailView: View {
     }
 
     private var languageMenu: some View {
-        Menu {
-            Section("Transcribe again in") {
-                Button("Detect Automatically") { redo(nil) }
-                ForEach(packs.languages, id: \.self) { code in
-                    Button(LanguageCatalog.name(code)) { redo(code) }
-                }
-            }
-            Button("Get More Languages…") {
-                preferences.settingsTab = "languages"
-                openSettings()
-            }
-        } label: {
+        Button { isPickingLanguage = true } label: {
             HStack(spacing: 5) {
                 Text(item.detectedLanguage.map(LanguageCatalog.name) ?? "Language")
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
         }
-        .menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden)
-        .help("Transcribe this file again in another language")
+        .buttonStyle(WordButton())
+        .help("Transcribe again in another language")
         .disabled(item.state == .working)
+        .popover(isPresented: $isPickingLanguage, arrowEdge: .bottom) {
+            LanguageList(selected: item.detectedLanguage) { code in
+                isPickingLanguage = false
+                redo(code)
+            }
+        }
     }
 
     private func redo(_ language: String?) {
@@ -125,9 +150,9 @@ struct DetailView: View {
 
     @ViewBuilder private var content: some View {
         if case .failed(let reason) = item.state {
-            if let code = item.missingLanguage, let pack = LanguageCatalog.pack(for: code) {
-                Notice(title: "This sounds like \(LanguageCatalog.name(code))", detail: "Download the language once, and it works offline from then on.") {
-                    DownloadButton(pack: pack) { library.retry(with: pack) }
+            if let code = item.missingLanguage {
+                Notice(title: "This is \(LanguageCatalog.name(code))") {
+                    LanguageGate(language: code, title: "Transcribe") { library.redo([item]) }
                 }
             } else {
                 Notice(title: "This one didn’t work", detail: reason) { Button("Try again") { library.redo([item]) }.buttonStyle(SoftButton()) }
@@ -137,11 +162,11 @@ struct DetailView: View {
                 library.edit(item, segment: segment, text: text)
             }
         } else if item.state == .done {
-            Notice(title: "Nobody speaks in this file", detail: "If that’s wrong, pick its language next to the title.") {}
+            Notice(title: "Nobody speaks here") {}
         } else if item.state == .working {
-            Notice(title: "Listening…", detail: "The text appears here as it is written.") {}
+            Notice(title: "Listening…") {}
         } else {
-            Notice(title: library.isPaused ? "Paused" : "Waiting", detail: library.isPaused ? "The queue is paused." : "Its turn comes soon.") {
+            Notice(title: library.isPaused ? "Paused" : "Waiting") {
                 if library.isPaused { Button("Continue") { library.resume() }.buttonStyle(SoftButton()) }
             }
         }
@@ -154,11 +179,7 @@ struct DetailView: View {
             PictureView(player: player.player)
                 .aspectRatio(player.aspect, contentMode: .fit)
                 .onTapGesture { player.toggle() }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).foregroundStyle(Color.inkSoft).lineLimit(2)
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }.buttonStyle(WordButton(size: 14))
-            }
-            .font(.ui(14))
+            Text(item.name).font(.ui(14)).foregroundStyle(Color.inkSoft).lineLimit(2)
         }
         .frame(width: pictureWidth)
         .padding(.top, 8)
@@ -170,25 +191,6 @@ struct DetailView: View {
                     dragStart = start
                     pictureWidth = min(max(start - drag.translation.width, 200), 560)
                 }.onEnded { _ in dragStart = nil })
-        }
-    }
-}
-
-private struct DownloadButton: View {
-    let pack: LanguagePack
-    let retry: () -> Void
-    @Environment(PackStore.self) private var packs
-
-    var body: some View {
-        switch packs.statuses[pack.id] ?? .available {
-        case .bundled, .installed: Button("Transcribe", action: retry).buttonStyle(PrimaryButton())
-        case .downloading(let progress): Bar(value: progress).frame(width: 180)
-        case .available: Button("Get language, \(pack.megabytes) MB") { packs.download(pack) }.buttonStyle(PrimaryButton())
-        case .failed(let reason):
-            VStack(spacing: 12) {
-                Text(reason).font(.ui(15)).foregroundStyle(Color.alarm)
-                Button("Try again") { packs.download(pack) }.buttonStyle(SoftButton())
-            }
         }
     }
 }

@@ -15,14 +15,23 @@ import MurmurCore
         .windowBackgroundDragBehavior(.enabled)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Add Files or Folders…") { delegate.chooseMedia() }.keyboardShortcut("o")
-                Button("Record Meeting") { delegate.recorder.start() }
-                    .keyboardShortcut("r")
-                    .disabled(delegate.recorder.phase != .idle)
+                Button("Add Files…") { delegate.intake.present(in: delegate.browser.filter) }.keyboardShortcut("o")
+                    .disabled(delegate.recorder.isRunning)
+                Button("Record…") { delegate.recorder.ask() }.keyboardShortcut("r").disabled(delegate.recorder.isRunning)
+                Button("New Folder…") { delegate.browser.naming = .newFolder([]) }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Divider()
-                Button("Export…") { delegate.exports.ids = delegate.library.selection }
+                Button("Export…") { delegate.exports.ids = delegate.browser.chosen }
                     .keyboardShortcut("e")
-                    .disabled(!delegate.library.selectedItems.contains { $0.state == .done })
+                    .disabled(!delegate.library.items.contains { delegate.browser.chosen.contains($0.id) && $0.state == .done })
+                Button("Rename…") { delegate.browser.naming = delegate.browser.chosen.first.map { .item($0) } }
+                    .disabled(delegate.browser.chosen.count != 1)
+                Button("Delete…") { delegate.browser.deleting = delegate.browser.chosen }
+                    .keyboardShortcut(.delete)
+                    .disabled(delegate.browser.chosen.isEmpty)
+            }
+            CommandGroup(before: .toolbar) {
+                Button("All Projects") { delegate.browser.close() }.keyboardShortcut("[").disabled(delegate.browser.opened == nil)
+                Divider()
             }
             CommandGroup(replacing: .help) {}
         }
@@ -38,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let packs: PackStore
     let recorder: Recorder
     let player = Player()
+    let browser: Browser
+    let intake: Intake
     let exports = ExportRequest()
 
     override init() {
@@ -45,11 +56,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         library = Library(preferences: preferences)
         packs = PackStore(transcriber: library.transcriber)
         recorder = Recorder(library: library)
+        browser = Browser(library: library)
+        intake = Intake(library: library)
         super.init()
         packs.onInstall = { [library] in library.retry(with: $0) }
+        recorder.onFinish = { [browser] in browser.open($0) }
     }
 
     func applicationDidFinishLaunching(_: Notification) {
+        preferences.look.apply()
         // Space plays and pauses, and the side arrows go five seconds back or on, except while typing.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [player] event in
             guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
@@ -65,27 +80,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func application(_: NSApplication, open urls: [URL]) { library.add(urls) }
+    func application(_: NSApplication, open urls: [URL]) {
+        intake.present(in: browser.filter)
+        intake.add(urls)
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        guard recorder.phase == .recording || recorder.phase == .saving else { return .terminateNow }
+        guard recorder.isRunning, recorder.phase != .starting else { return .terminateNow }
         Task {
             await recorder.stop()
             while recorder.phase != .idle { try? await Task.sleep(for: .milliseconds(100)) }
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
-    }
-
-    func chooseMedia() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = true
-        panel.message = "Choose videos, audio files or whole folders"
-        panel.prompt = "Add"
-        if panel.runModal() == .OK { library.add(panel.urls) }
     }
 }
 
@@ -102,21 +111,8 @@ extension View {
             .environment(delegate.recorder)
             .environment(delegate.player)
             .environment(delegate.exports)
-            .environment(\.chooseMedia, ChooseMedia { delegate.chooseMedia() })
+            .environment(delegate.browser)
+            .environment(delegate.intake)
             .tint(.accent)
-    }
-}
-
-struct ChooseMedia {
-    var action: @MainActor () -> Void = {}
-    func callAsFunction() { action() }
-}
-
-extension EnvironmentValues {
-    private struct Key: @MainActor EnvironmentKey { static let defaultValue = ChooseMedia() }
-
-    var chooseMedia: ChooseMedia {
-        get { self[Key.self] }
-        set { self[Key.self] = newValue }
     }
 }
