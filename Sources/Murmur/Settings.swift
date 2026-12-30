@@ -54,6 +54,9 @@ enum Look: String, CaseIterable, Identifiable {
     var pageSize: Int { didSet { store.set(pageSize, forKey: "pageSize") } }
     var look: Look { didSet { store.set(look.rawValue, forKey: "look"); look.apply() } }
     var recordingLanguage: String { didSet { store.set(recordingLanguage, forKey: "recordingLanguage") } }
+    var listeningLanguage: String { didSet { store.set(listeningLanguage, forKey: "listeningLanguage") } }
+    /// Listening shows its text over other apps instead of in the window.
+    var floats: Bool { didSet { store.set(floats, forKey: "floats") } }
     var vocabulary: String { didSet { store.set(vocabulary, forKey: "vocabulary") } }
     var formats: Set<ExportFormat> { didSet { store.set(formats.map(\.rawValue), forKey: "formats") } }
     var autoExport: Bool { didSet { store.set(autoExport, forKey: "autoExport") } }
@@ -68,6 +71,8 @@ enum Look: String, CaseIterable, Identifiable {
         pageSize = store.object(forKey: "pageSize") as? Int ?? 10
         look = Look(rawValue: store.string(forKey: "look") ?? "") ?? .system
         recordingLanguage = store.string(forKey: "recordingLanguage") ?? Self.systemLanguage
+        listeningLanguage = store.string(forKey: "listeningLanguage") ?? store.string(forKey: "recordingLanguage") ?? Self.systemLanguage
+        floats = store.bool(forKey: "floats")
         vocabulary = store.string(forKey: "vocabulary") ?? ""
         formats = (store.stringArray(forKey: "formats")).map { Set($0.compactMap(ExportFormat.init)) } ?? [.timedText, .srt]
         autoExport = store.bool(forKey: "autoExport")

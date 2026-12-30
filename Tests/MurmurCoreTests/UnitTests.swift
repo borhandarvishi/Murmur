@@ -225,3 +225,32 @@ private func temporaryFolder() throws -> URL {
         #expect(TextSearch.excerpt(of: "نسخهٔ جدید سه‌شنبه منتشر شد", around: "سه‌شنبه") == "نسخهٔ جدید سه‌شنبه منتشر شد")
     }
 }
+
+@Suite struct LyricsTests {
+    private func segment(_ id: Int, _ text: String) -> Segment {
+        Segment(id: id, start: 0, end: 1, text: text, words: text.split(separator: " ").map { Word(text: String($0), start: 0, end: 1) })
+    }
+
+    @Test func cutsLinesBetweenWords() {
+        let lines = Lyrics.lines(of: [segment(3, "There is the water on the rocks"), segment(4, "And now?")], limit: 14)
+        #expect(lines.map(\.text) == ["There is the", "water on the", "rocks", "And now?"])
+        #expect(lines.map(\.id) == [300, 301, 302, 400])
+    }
+
+    /// Else the text would jump while somebody speaks.
+    @Test func earlierLinesStayWhenWordsArrive() {
+        let before = Lyrics.lines(of: [segment(0, "People think the sea is one")], limit: 14)
+        let after = Lyrics.lines(of: [segment(0, "People think the sea is one sound but")], limit: 14)
+        #expect(Array(after.prefix(before.count - 1)) == Array(before.dropLast()))
+    }
+
+    @Test func keepsJoinedPartsTogether() {
+        let words = [Word(text: "10", start: 0, end: 1), Word(text: "%", start: 1, end: 2, join: true), Word(text: "more", start: 2, end: 3)]
+        #expect(Lyrics.lines(of: [Segment(id: 0, start: 0, end: 3, text: "10% more", words: words)]).first?.words == ["10%", "more"])
+    }
+
+    @Test func longWordGetsItsOwnLine() {
+        #expect(Lyrics.lines(of: [segment(0, "a extraordinarily b")], limit: 5).map(\.text) == ["a", "extraordinarily", "b"])
+        #expect(Lyrics.lines(of: [segment(0, "")]).isEmpty)
+    }
+}

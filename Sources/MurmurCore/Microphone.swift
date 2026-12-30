@@ -11,7 +11,7 @@ public final class Microphone: @unchecked Sendable {
 
     /// Everything is written in this format, whichever microphone is in use.
     private static let fileFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000, channels: 1, interleaved: false)!
-    private static let speechFormat = AVAudioFormat(
+    static let speechFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate), channels: 1, interleaved: false)!
 
     private let engine = AVAudioEngine()
@@ -95,12 +95,17 @@ public final class Microphone: @unchecked Sendable {
         try? file?.write(from: sound)
         guard let speech = Self.convert(sound, with: toSpeech), speech.frameLength > 0 else { return }
         let samples = Array(UnsafeBufferPointer(start: speech.floatChannelData![0], count: Int(speech.frameLength)))
-        let power = samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)
-        let decibels = 10 * log10(max(power, 1e-9))
-        onChunk(Chunk(samples: samples, level: min(max((decibels + 55) / 45, 0), 1)))
+        onChunk(Chunk(samples: samples, level: Self.level(samples)))
     }
 
-    private static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) -> AVAudioPCMBuffer? {
+    /// Loudness from 0 to 1.
+    static func level(_ samples: [Float]) -> Float {
+        let power = samples.reduce(0) { $0 + $1 * $1 } / Float(max(samples.count, 1))
+        let decibels = 10 * log10(max(power, 1e-9))
+        return min(max((decibels + 55) / 45, 0), 1)
+    }
+
+    static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) -> AVAudioPCMBuffer? {
         let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
         guard let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity) else { return nil }

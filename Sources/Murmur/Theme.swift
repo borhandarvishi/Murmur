@@ -36,10 +36,11 @@ extension Color {
 /// Fades into the page at its lower edge, where the sun is.
 struct SkyView: View {
     var sunFollowsPlayer = false
+    var hasSun = true
 
     var body: some View {
         LinearGradient(stops: Color.sky.map { .init(color: $0.0, location: $0.1) }, startPoint: .top, endPoint: .bottom)
-            .overlay { if sunFollowsPlayer { TravelingSun() } else { Sun(place: 0.74) } }
+            .overlay { if sunFollowsPlayer { TravelingSun() } else if hasSun { Sun(place: 0.74) } }
             .clipped()
             .accessibilityHidden(true)
     }

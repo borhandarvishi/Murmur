@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(Browser.self) private var browser
     @Environment(Intake.self) private var intake
     @Environment(Recorder.self) private var recorder
+    @Environment(Listener.self) private var listener
     @Environment(Player.self) private var player
     @Environment(ExportRequest.self) private var exports
     @State private var isDropping = false
@@ -14,6 +15,7 @@ struct ContentView: View {
     var body: some View {
         @Bindable var intake = intake
         @Bindable var recorder = recorder
+        @Bindable var listener = listener
         GeometryReader { window in
             screen
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -26,7 +28,7 @@ struct ContentView: View {
             intake.present(in: browser.filter)
             intake.add(urls)
             return true
-        } isTargeted: { isDropping = $0 && !recorder.isRunning }
+        } isTargeted: { isDropping = $0 && !recorder.isRunning && !listener.isRunning }
         .overlay {
             if isDropping { DropArea(isTargeted: true) {}.ignoresSafeArea().allowsHitTesting(false).transition(.opacity) }
         }
@@ -34,6 +36,7 @@ struct ContentView: View {
         .onChange(of: browser.opened) { _, opened in if opened == nil { Task { await player.open(nil) } } }
         .sheet(isPresented: $intake.isPresented) { AddSheet() }
         .sheet(isPresented: $recorder.isAsking) { RecordSheet() }
+        .sheet(isPresented: $listener.isAsking) { ListenSheet() }
         .sheet(isPresented: Binding { !exports.ids.isEmpty } set: { if !$0 { exports.ids = [] } }) {
             ExportSheet(items: library.items.filter { exports.ids.contains($0.id) && $0.state == .done })
         }
@@ -43,6 +46,8 @@ struct ContentView: View {
     @ViewBuilder private var screen: some View {
         if recorder.isRunning {
             RecordingView()
+        } else if listener.isRunning {
+            ListenView()
         } else if let item = library.item(browser.opened) {
             DetailView(item: item).id(item.id)
         } else if library.items.isEmpty {
@@ -59,6 +64,7 @@ private struct Questions: ViewModifier {
     @Environment(Library.self) private var library
     @Environment(Browser.self) private var browser
     @Environment(Recorder.self) private var recorder
+    @Environment(Listener.self) private var listener
 
     func body(content: Content) -> some View {
         let deleting = library.items.filter { browser.deleting.contains($0.id) }
@@ -92,6 +98,9 @@ private struct Questions: ViewModifier {
             .alert("The microphone isn’t recording", isPresented: Binding { recorder.error != nil } set: { if !$0 { recorder.error = nil } }) {
                 Button("OK") {}
             } message: { Text(recorder.error ?? "") }
+            .alert("Murmur can’t listen", isPresented: Binding { listener.error != nil } set: { if !$0 { listener.error = nil } }) {
+                Button("OK") {}
+            } message: { Text(listener.error ?? "") }
     }
 
     private var isNewFolder: Bool { if case .newFolder = browser.naming { true } else { false } }
@@ -100,6 +109,7 @@ private struct Questions: ViewModifier {
 /// Shown before the first project.
 struct WelcomeView: View {
     @Environment(Recorder.self) private var recorder
+    @Environment(Listener.self) private var listener
     @Environment(Intake.self) private var intake
     @Environment(\.accessibilityReduceMotion) private var isStill
     @State private var gathered = 0.0
@@ -112,6 +122,7 @@ struct WelcomeView: View {
                 HStack(spacing: 12) {
                     Button { intake.present(in: .all) } label: { Label("Add files", systemImage: "plus") }.buttonStyle(PrimaryButton())
                     Button { recorder.ask() } label: { Label("Record", systemImage: "mic") }.buttonStyle(SoftButton())
+                    Button { listener.ask() } label: { Label("Listen", systemImage: "ear") }.buttonStyle(SoftButton())
                 }
                 .padding(.top, 28)
                 FormatList().padding(.top, 40)

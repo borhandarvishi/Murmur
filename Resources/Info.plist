@@ -44,6 +44,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Murmur writes down what plays on this Mac while you watch or listen. The sound never leaves this Mac and isn’t saved.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>Murmur reads the media files you add from here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

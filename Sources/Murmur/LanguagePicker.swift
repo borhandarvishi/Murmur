@@ -57,6 +57,7 @@ struct ChipButton: ButtonStyle {
 /// All languages, with a search. The ones still to be downloaded say how big they are.
 struct LanguageList: View {
     var selected: String?
+    var onlyInstalled = false
     let pick: (String) -> Void
     @Environment(PackStore.self) private var packs
     @State private var search = ""
@@ -82,7 +83,7 @@ struct LanguageList: View {
 
     private var shown: [String] {
         let here = installed
-        let all = LanguageCatalog.packs.flatMap(\.languages).sorted {
+        let all = LanguageCatalog.packs.flatMap(\.languages).filter { !onlyInstalled || here.contains($0) }.sorted {
             here.contains($0) != here.contains($1) ? here.contains($0) : LanguageCatalog.name($0) < LanguageCatalog.name($1)
         }
         return search.isEmpty ? all : all.filter {

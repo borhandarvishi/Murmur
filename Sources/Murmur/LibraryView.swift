@@ -6,6 +6,7 @@ struct LibraryView: View {
     @Environment(Library.self) private var library
     @Environment(Browser.self) private var browser
     @Environment(Recorder.self) private var recorder
+    @Environment(Listener.self) private var listener
     @Environment(Intake.self) private var intake
     @FocusState private var isListFocused: Bool
 
@@ -18,6 +19,8 @@ struct LibraryView: View {
         } facts: {
         } actions: {
             SearchField(text: $browser.query, prompt: "Search names and texts").frame(width: 210)
+            Button { listener.ask() } label: { Label("Listen", systemImage: "ear") }.buttonStyle(SoftButton())
+                .help("Show what plays on this Mac as text")
             Button { recorder.ask() } label: { Label("Record", systemImage: "mic") }.buttonStyle(SoftButton())
             Button { intake.present(in: browser.filter) } label: { Label("Add files", systemImage: "plus") }.buttonStyle(PrimaryButton())
         } sound: {

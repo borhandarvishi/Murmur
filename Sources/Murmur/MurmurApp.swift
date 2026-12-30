@@ -16,8 +16,9 @@ import MurmurCore
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Add Files…") { delegate.intake.present(in: delegate.browser.filter) }.keyboardShortcut("o")
-                    .disabled(delegate.recorder.isRunning)
-                Button("Record…") { delegate.recorder.ask() }.keyboardShortcut("r").disabled(delegate.recorder.isRunning)
+                    .disabled(delegate.isBusy)
+                Button("Record…") { delegate.recorder.ask() }.keyboardShortcut("r").disabled(delegate.isBusy)
+                Button("Listen to This Mac…") { delegate.listener.ask() }.keyboardShortcut("l").disabled(delegate.isBusy)
                 Button("New Folder…") { delegate.browser.naming = .newFolder([]) }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Divider()
                 Button("Export…") { delegate.exports.ids = delegate.browser.chosen }
@@ -46,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let library: Library
     let packs: PackStore
     let recorder: Recorder
+    let listener: Listener
     let player = Player()
     let browser: Browser
     let intake: Intake
@@ -56,12 +58,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         library = Library(preferences: preferences)
         packs = PackStore(transcriber: library.transcriber)
         recorder = Recorder(library: library)
+        listener = Listener(library: library)
         browser = Browser(library: library)
         intake = Intake(library: library)
         super.init()
         packs.onInstall = { [library] in library.retry(with: $0) }
         recorder.onFinish = { [browser] in browser.open($0) }
+        listener.onStart = { [player] in if player.isPlaying { player.toggle() } }
     }
+
+    var isBusy: Bool { recorder.isRunning || listener.isRunning }
 
     func applicationDidFinishLaunching(_: Notification) {
         preferences.look.apply()
@@ -109,6 +115,7 @@ extension View {
             .environment(delegate.library)
             .environment(delegate.packs)
             .environment(delegate.recorder)
+            .environment(delegate.listener)
             .environment(delegate.player)
             .environment(delegate.exports)
             .environment(delegate.browser)
