@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-31)
 
 - Transcribe videos and audio, one by one, in batches or by folder.
 - Playback with the transcript following word by word, jumping by word, and skipping silences.

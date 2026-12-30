@@ -3,6 +3,11 @@
 </p>
 <h1 align="center">Murmur</h1>
 <p align="center">Turns videos, audio and meetings into text on your Mac. Nothing is uploaded.</p>
+<p align="center">
+  <a href="https://github.com/borhandarvishi/Murmur/releases/latest/download/Murmur.dmg"><img src="docs/download.svg" width="230" alt="Download for Mac"></a>
+  <br>
+  <sub>Free. For Macs with Apple silicon and macOS 15 or newer.</sub>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/project-dark.png">
@@ -38,7 +43,11 @@ On an M1 MacBook Pro, one file runs at about 60 times real time and four at once
 
 ## Install
 
-There is no notarized release yet. Build it yourself, or open a build from someone you trust: macOS will block it the first time, and you allow it under **System Settings › Privacy & Security › Open Anyway**.
+1. [Download Murmur.dmg](https://github.com/borhandarvishi/Murmur/releases/latest/download/Murmur.dmg), open it and drag Murmur to Applications.
+2. Open Murmur. macOS stops it the first time, because the app isn't notarized by Apple. Click **Done**.
+3. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. This is needed only once.
+
+If you'd rather not run a build made by someone else, [build it yourself](#build). Each [release](https://github.com/borhandarvishi/Murmur/releases) lists the SHA-256 of its download.
 
 Murmur asks for access only when it needs it:
 
