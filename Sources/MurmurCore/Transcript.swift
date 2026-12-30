@@ -59,6 +59,15 @@ public struct Transcript: Codable, Hashable, Sendable {
         }
         return low == 0 ? nil : low - 1
     }
+
+    /// Where to go on if nobody speaks for a while from this time, or nil if somebody soon does.
+    public func speech(after time: Double) -> Double? {
+        let current = segmentIndex(at: time)
+        let next = (current ?? -1) + 1
+        guard segments.indices.contains(next), current.map({ segments[$0].end + 0.4 < time }) ?? true else { return nil }
+        let start = segments[next].start - 0.3
+        return start - time > 1 ? start : nil
+    }
 }
 
 /// Groups words, as they arrive, into lines short enough for a subtitle.
