@@ -18,8 +18,6 @@ import MurmurCore
     private(set) var lines: [Lyrics.Line] = []
     /// When the text last changed, in seconds of listening.
     private(set) var changedAt = 0.0
-    /// The last minute and a half, about ten a second.
-    private(set) var sounds: [Recorder.Sound] = []
     private(set) var sources: [Source] = []
     /// An app plays, but macOS gives us silence.
     private(set) var isBlocked = false
@@ -29,6 +27,8 @@ import MurmurCore
     /// Whether the text is shown over other apps.
     var isFloating = false { didSet { if isFloating != oldValue { ribbon.isShown = isFloating && isRunning } } }
     @ObservationIgnored var onStart: () -> Void = {}
+    /// The loudness and the beat of what plays.
+    let pulse = Pulse()
 
     private var since = Date.now
     @ObservationIgnored private var sound: SystemSound?
@@ -58,12 +58,13 @@ import MurmurCore
     func start(language: String, floating: Bool) {
         guard phase == .idle else { return }
         onStart()
-        (earlier, sounds, since) = ([], [], .now)
+        (earlier, since, changedAt) = ([], .now, 0)
         begin(language)
         isFloating = floating
         watch = Task {
             while !Task.isCancelled {
                 findSources()
+                pulse.setDelay(SystemSound.delay)
                 try? await Task.sleep(for: .seconds(2))
             }
         }
@@ -88,10 +89,10 @@ import MurmurCore
             do {
                 let live = try await library.transcriber.liveRecognizer(language: language, vocabulary: library.preferences.vocabulary)
                 guard run == self.run else { return }
-                let sound = SystemSound { [weak self] chunk in
+                let sound = SystemSound(pulse: pulse) { [weak self] chunk in
                     let changed = (try? live.push(chunk.samples)) ?? false
                     let text = changed ? live.transcript : nil
-                    Task { @MainActor in self?.show(text, chunk.level, isEmpty: chunk.isEmpty, run: run) }
+                    Task { @MainActor in self?.show(text, isEmpty: chunk.isEmpty, run: run) }
                 }
                 try sound.start()
                 self.sound = sound
@@ -104,18 +105,15 @@ import MurmurCore
         }
     }
 
-    private func show(_ text: Transcript?, _ level: Float, isEmpty: Bool, run: Int) {
+    private func show(_ text: Transcript?, isEmpty: Bool, run: Int) {
         guard run == self.run, phase == .listening else { return }
-        let now = elapsed()
-        sounds.append(Recorder.Sound(id: (sounds.last?.id ?? 0) + 1, time: now, level: level))
-        if sounds.count > 900 { sounds.removeFirst(100) }
         if !isEmpty { hasHeard = true }
         emptyChunks = isEmpty && !hasHeard && !sources.isEmpty ? emptyChunks + 1 : 0
         if isBlocked != (emptyChunks > 40) { isBlocked.toggle() }
         guard let text else { return }
         transcript = text
         let lines = Lyrics.lines(of: text.segments.suffix(9)).suffix(9)
-        if Array(lines) != self.lines { (self.lines, changedAt) = (Array(lines), now) }
+        if Array(lines) != self.lines { (self.lines, changedAt) = (Array(lines), elapsed()) }
     }
 
     func stop() {

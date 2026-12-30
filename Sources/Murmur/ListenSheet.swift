@@ -1,7 +1,7 @@
 import SwiftUI
 import MurmurCore
 
-/// Asks for the language, and whether the text goes in the window or over a film.
+/// Asks for the language, and whether the text goes in the window or over the screen.
 struct ListenSheet: View {
     @Environment(Listener.self) private var listener
     @Environment(Preferences.self) private var preferences
@@ -11,7 +11,7 @@ struct ListenSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 choice("In the window", isOn: !preferences.floats) { WindowPicture() } pick: { preferences.floats = false }
-                choice("Over a film", isOn: preferences.floats) { FilmPicture() } pick: { preferences.floats = true }
+                choice("Over the screen", isOn: preferences.floats) { FilmPicture() } pick: { preferences.floats = true }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 18)

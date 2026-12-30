@@ -259,7 +259,7 @@ private func temporaryFolder() throws -> URL {
     /// Recognizing takes up to a fifth of a second. The queue on which macOS hands over the sound must not wait for it, or sound is lost.
     @Test func slowWorkDoesNotHoldUpTheSound() {
         let done = DispatchSemaphore(value: 0)
-        let sound = SystemSound { _ in
+        let sound = SystemSound(pulse: Pulse()) { _ in
             usleep(200_000)
             done.signal()
         }
@@ -267,5 +267,43 @@ private func temporaryFolder() throws -> URL {
         for _ in 0..<3 { sound.take([Float](repeating: 0.1, count: 1600)) }
         #expect(ContinuousClock.now - start < .milliseconds(100))
         for _ in 0..<3 { done.wait() }
+    }
+}
+
+@Suite struct BeatTrackerTests {
+    /// Short thumps with a little noise, as the drum of a song.
+    private func drum(beatsPerMinute: Double, seconds: Double) -> [Float] {
+        var random = SystemRandomNumberGenerator()
+        return (0..<Int(seconds * 16_000)).map { index in
+            let age = (Double(index) / 16_000).truncatingRemainder(dividingBy: 60 / beatsPerMinute)
+            return Float(sin(2 * .pi * 60 * age) * exp(-age * 14)) * 0.6 + .random(in: -0.02...0.02, using: &random)
+        }
+    }
+
+    private func beats(in sound: [Float]) -> (times: [Double], told: [Double], tracker: BeatTracker) {
+        var tracker = BeatTracker(), times: [Double] = [], told: [Double] = []
+        for start in stride(from: 0, to: sound.count - 170, by: 170) {
+            for beat in tracker.push(Array(sound[start..<start + 170])) {
+                times.append(beat)
+                told.append(tracker.heard)
+            }
+        }
+        return (times, told, tracker)
+    }
+
+    @Test(arguments: [80.0, 100, 128]) func findsTheBeatBeforeItComes(beatsPerMinute: Double) throws {
+        let spacing = 60 / beatsPerMinute, found = beats(in: drum(beatsPerMinute: beatsPerMinute, seconds: 15))
+        #expect(abs(try #require(found.tracker.period) - spacing) < 0.015)
+        #expect(found.times.count > 12)
+        for (time, told) in zip(found.times, found.told).dropFirst(3) {
+            #expect(told < time)
+            #expect(abs(time / spacing - (time / spacing).rounded()) * spacing < 0.04)
+        }
+    }
+
+    @Test func noiseAndSilenceHaveNoBeat() {
+        var random = SystemRandomNumberGenerator()
+        #expect(beats(in: (0..<160_000).map { _ in .random(in: -0.3...0.3, using: &random) }).times.isEmpty)
+        #expect(beats(in: [Float](repeating: 0, count: 160_000)).times.isEmpty)
     }
 }

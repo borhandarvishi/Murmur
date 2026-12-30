@@ -14,14 +14,14 @@ struct ListenView: View {
                 Group {
                     if listener.isBlocked { blocked } else {
                         let size = min(max(window.size.width / 23, 38), 72)
-                        LyricsView(size: size, count: max(3, Int((window.size.height * 0.66 - 110) / (size * 1.55))))
+                        LyricsView(size: size, count: max(3, Int((window.size.height * 0.62 - 110) / (size * 1.55))))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                ListenFlock().frame(height: window.size.height * 0.24)
+                MurmurationView().frame(height: window.size.height * 0.32)
             }
             .padding(.horizontal, 56)
-            .padding(.bottom, window.size.height * 0.1)
+            .padding(.bottom, window.size.height * 0.06)
         }
         .background { SkyView() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in listener.retry() }
@@ -50,7 +50,7 @@ struct ListenView: View {
                 }
             }
             Button("Copy") { listener.copy() }.wordButton().disabled(listener.lines.isEmpty)
-            Button { listener.isFloating = true } label: { Label("Over a film", systemImage: "pip") }.buttonStyle(SoftButton())
+            Button { listener.isFloating = true } label: { Label("Over the screen", systemImage: "pip") }.buttonStyle(SoftButton())
             Button { listener.stop() } label: { Label("Finish", systemImage: "stop.fill") }
                 .buttonStyle(PrimaryButton())
                 .keyboardShortcut(.cancelAction)
@@ -117,20 +117,5 @@ struct LyricLine: View {
         .animation(.easeOut(duration: 0.35), value: line.words.count)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line.text)
-    }
-}
-
-private struct ListenFlock: View {
-    @Environment(Listener.self) private var listener
-    @Environment(\.accessibilityReduceMotion) private var isStill
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: listener.phase != .listening || listener.isFloating)) { moment in
-            Canvas { context, size in
-                Flock.drawLive(context, size: size, sounds: listener.sounds, head: size.width - 12,
-                               elapsed: listener.elapsed(at: moment.date), isStill: isStill)
-            }
-        }
-        .accessibilityHidden(true)
     }
 }

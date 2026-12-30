@@ -23,7 +23,7 @@ final class Flock {
         guard !levels.isEmpty, size.width > 0 else { return }
         let step = size.width * heard / Double(levels.count)
         for (index, level) in levels.enumerated() where level > 0.1 {
-            var random = SeededRandom(index)
+            var random = Self.random(index)
             let wanted = pow(Double(level), 1.3) * step * 2.3 + Double.random(in: 0..<1, using: &random)
             for _ in 0..<Int(wanted) {
                 let bird = Self.bird(x: (Double(index) + .random(in: 0..<1, using: &random)) * step, level: Double(level), height: size.height, &random)
@@ -32,6 +32,12 @@ final class Flock {
                 groups[group].shape.addPath(Comma.path, transform: Comma.placed(x: bird.x, y: bird.y, size: bird.size, angle: bird.angle))
             }
         }
+    }
+
+    /// Neighbours must not get similar numbers, or the same birds show up again beside each other.
+    private static func random(_ index: Int) -> SeededRandom {
+        var random = SeededRandom(index)
+        return SeededRandom(Int(truncatingIfNeeded: random.next()))
     }
 
     private static func bird(x: Double, level: Double, height: Double, _ random: inout SeededRandom) -> Bird {
@@ -73,7 +79,9 @@ final class Flock {
         for sound in sounds where sound.level > 0.1 {
             let age = elapsed - sound.time
             guard age >= 0, head - age * speed > -10 else { continue }
-            var random = SeededRandom(sound.id)
+            var random = random(sound.id)
+            // They get smaller on their way out, so that none is cut off or gone at once.
+            let leaving = min(max((head - age * speed) / 60, 0), 1)
             for _ in 0..<Int(pow(Double(sound.level), 1.3) * 4.5 + .random(in: 0..<1, using: &random)) {
                 // The wave the flock sits on travels with it.
                 let bird = bird(x: Double(sound.id) * speed / 10, level: Double(sound.level), height: size.height, &random)
@@ -83,7 +91,7 @@ final class Flock {
                 path.addPath(Comma.path, transform: Comma.placed(
                     x: head - age * speed + .random(in: -4...4, using: &random) + cos(turn) * near * 8,
                     y: bird.y - (1 - settled) * 16 + sin(turn * 0.8) * near * 7,
-                    size: bird.size * settled, angle: bird.angle + sin(turn) * near * 0.3))
+                    size: bird.size * settled * leaving, angle: bird.angle + sin(turn) * near * 0.3))
             }
         }
         context.fill(path, with: .color(.ink))

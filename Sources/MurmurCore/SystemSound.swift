@@ -6,8 +6,6 @@ import Foundation
 public final class SystemSound: @unchecked Sendable {
     public struct Chunk: Sendable {
         public var samples: [Float]
-        /// Loudness from 0 to 1.
-        public var level: Float
         /// Not a single sample is different from zero. macOS also delivers this when it doesn't let us listen.
         public var isEmpty: Bool
     }
@@ -15,6 +13,7 @@ public final class SystemSound: @unchecked Sendable {
     private let queue = DispatchQueue(label: "murmur.system-sound", qos: .userInteractive)
     /// What is done with the sound must not hold up the queue on which it arrives, or parts of it get lost.
     private let work = DispatchQueue(label: "murmur.system-sound.work", qos: .userInitiated)
+    private let pulse: Pulse
     private let onChunk: @Sendable (Chunk) -> Void
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
@@ -22,7 +21,8 @@ public final class SystemSound: @unchecked Sendable {
     private var gathered: [Float] = []
 
     /// `onChunk` runs on a background queue, about ten times a second.
-    public init(onChunk: @escaping @Sendable (Chunk) -> Void) { self.onChunk = onChunk }
+    /// `pulse` follows the sound much closer.
+    public init(pulse: Pulse, onChunk: @escaping @Sendable (Chunk) -> Void) { (self.pulse, self.onChunk) = (pulse, onChunk) }
 
     deinit { stop() }
 
@@ -48,10 +48,13 @@ public final class SystemSound: @unchecked Sendable {
                     kAudioSubTapUIDKey: description.uuid.uuidString, kAudioSubTapDriftCompensationKey: true,
                 ]],
             ] as CFDictionary, &device))
-            try Self.check(AudioDeviceCreateIOProcIDWithBlock(&procedure, device, queue) { [weak self] _, input, _, _, _ in
+            try Self.check(AudioDeviceCreateIOProcIDWithBlock(&procedure, device, queue) { [weak self] _, input, time, _, _ in
                 guard let self, let buffer = AVAudioPCMBuffer(pcmFormat: source, bufferListNoCopy: input),
                       let speech = Microphone.convert(buffer, with: converter), speech.frameLength > 0 else { return }
-                take(Array(UnsafeBufferPointer(start: speech.floatChannelData![0], count: Int(speech.frameLength))))
+                let samples = Array(UnsafeBufferPointer(start: speech.floatChannelData![0], count: Int(speech.frameLength)))
+                let start = AVAudioTime.seconds(forHostTime: time.pointee.mHostTime) - AVAudioTime.seconds(forHostTime: mach_absolute_time())
+                pulse.hear(samples, at: Date.timeIntervalSinceReferenceDate + start + Double(samples.count) / Double(sampleRate))
+                take(samples)
             })
             try Self.check(AudioDeviceStart(device, procedure))
         } catch {
@@ -63,7 +66,7 @@ public final class SystemSound: @unchecked Sendable {
     func take(_ samples: [Float]) {
         gathered += samples
         guard gathered.count >= sampleRate / 10 else { return }
-        let chunk = Chunk(samples: gathered, level: Microphone.level(gathered), isEmpty: gathered.allSatisfy { $0 == 0 })
+        let chunk = Chunk(samples: gathered, isEmpty: gathered.allSatisfy { $0 == 0 })
         work.async { [onChunk] in onChunk(chunk) }
         gathered.removeAll(keepingCapacity: true)
     }
@@ -95,6 +98,19 @@ public final class SystemSound: @unchecked Sendable {
             _ = read(process, kAudioProcessPropertyBundleID, into: &name)
             return (pid, name?.takeRetainedValue() as String? ?? "")
         }
+    }
+
+    /// Seconds until sound that an app plays now is heard, as the current output says.
+    public static var delay: Double {
+        var device = AudioObjectID(kAudioObjectUnknown), rate = 0.0, frames: UInt32 = 0
+        guard read(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, into: &device) == noErr,
+              read(device, kAudioDevicePropertyNominalSampleRate, into: &rate) == noErr, rate > 0 else { return 0 }
+        for part in [kAudioDevicePropertyLatency, kAudioDevicePropertySafetyOffset, kAudioDevicePropertyBufferFrameSize] {
+            var address = AudioObjectPropertyAddress(mSelector: part, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+            var count: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
+            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &count) == noErr { frames += count }
+        }
+        return min(Double(frames) / rate, 0.4)
     }
 
     private static func process(_ pid: pid_t) -> AudioObjectID? {
