@@ -6,9 +6,17 @@ import MurmurCore
 @Observable final class Recorder {
     enum Phase { case idle, starting, recording, saving }
 
+    /// How loud it was at one moment, from 0 to 1.
+    struct Sound: Identifiable {
+        var id: Int
+        var time: Date
+        var level: Float
+    }
+
     private(set) var phase = Phase.idle
     private(set) var transcript: Transcript?
-    private(set) var levels = [Float](repeating: 0, count: 90)
+    /// The last minute and a half, about ten a second.
+    private(set) var sounds: [Sound] = []
     private(set) var startedAt = Date.now
     var error: String?
 
@@ -23,7 +31,7 @@ import MurmurCore
         guard phase == .idle else { return }
         phase = .starting
         transcript = nil
-        levels = levels.map { _ in 0 }
+        sounds = []
         let preferences = library.preferences
         Task {
             do {
@@ -56,8 +64,8 @@ import MurmurCore
     private func show(_ text: Transcript?, level: Float) {
         guard phase == .recording else { return }
         if let text { transcript = text }
-        levels.removeFirst()
-        levels.append(level)
+        sounds.append(Sound(id: (sounds.last?.id ?? 0) + 1, time: .now, level: level))
+        if sounds.count > 900 { sounds.removeFirst(100) }
     }
 
     func stop() async {

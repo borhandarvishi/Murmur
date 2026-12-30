@@ -14,9 +14,9 @@ struct ExportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Export").font(.system(size: 22, weight: .semibold)).tracking(-0.3)
+                Text("Export").font(.ui(30))
                 Text(items.count == 1 ? items[0].name : "\(files(items.count)), each named after its video or audio")
-                    .font(.system(size: 13)).foregroundStyle(Color.inkSoft).lineLimit(1).truncationMode(.middle)
+                    .font(.ui(15)).foregroundStyle(Color.inkSoft).lineLimit(1).truncationMode(.middle)
             }
             if items.count > 1 {
                 Picker("Layout", selection: $isCombined) {
@@ -32,7 +32,7 @@ struct ExportSheet: View {
                 FormatPicker()
                 FolderPicker()
             }
-            if let error { Text(error).font(.system(size: 13)).foregroundStyle(Color.accent) }
+            if let error { Text(error).font(.ui(15)).foregroundStyle(Color.alarm) }
             HStack(spacing: 10) {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(SoftButton()).keyboardShortcut(.cancelAction)
@@ -44,7 +44,7 @@ struct ExportSheet: View {
         }
         .padding(26)
         .frame(width: 500)
-        .background(Color.canvas)
+        .background(Color.page)
         .foregroundStyle(Color.ink)
         .confirmationDialog("Some of these files already exist", isPresented: Binding { conflicts != nil } set: { if !$0 { conflicts = nil } }) {
             Button("Keep Both") { if let conflicts { write(conflicts, replace: false) } }
@@ -92,43 +92,34 @@ struct FormatPicker: View {
     @Environment(Preferences.self) private var preferences
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+        VStack(spacing: 0) {
             ForEach(ExportFormat.allCases) { format in
-                let isOn = preferences.formats.contains(format)
-                Button {
-                    if isOn { preferences.formats.remove(format) } else { preferences.formats.insert(format) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Image(systemName: symbol(format)).font(.system(size: 17, weight: .medium))
-                            Spacer()
-                            Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 15))
-                                .foregroundStyle(isOn ? Color.accent : Color.inkFaint)
-                        }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(format.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                            Text(".\(format.suffix)").font(.system(size: 11)).foregroundStyle(Color.inkSoft)
-                        }
+                Toggle(isOn: Binding { preferences.formats.contains(format) } set: { isOn in
+                    if isOn { preferences.formats.insert(format) } else { preferences.formats.remove(format) }
+                }) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(format.title).font(.ui(16))
+                        Spacer(minLength: 16)
+                        Text(purpose(format)).font(.ui(14)).foregroundStyle(Color.inkSoft)
                     }
-                    .padding(12)
-                    .background(isOn ? Color.accent.opacity(0.12) : Color.raised, in: .rect(cornerRadius: 13))
-                    .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(isOn ? Color.accent.opacity(0.7) : .clear, lineWidth: 1.5) }
+                    .padding(.leading, 6)
+                    .padding(.vertical, 8)
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .toggleStyle(.checkbox)
+                .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
             }
         }
     }
 
-    private func symbol(_ format: ExportFormat) -> String {
+    private func purpose(_ format: ExportFormat) -> String {
         switch format {
-        case .timedText: "text.line.first.and.arrowtriangle.forward"
-        case .text: "text.alignleft"
-        case .srt: "captions.bubble"
-        case .vtt: "globe"
-        case .csv: "tablecells"
-        case .json: "curlybraces"
+        case .timedText: "To read, with the time of each line"
+        case .text: "To read or paste somewhere"
+        case .srt: "For YouTube, editors and players"
+        case .vtt: "For video on web pages"
+        case .csv: "For Excel and Numbers"
+        case .json: "For programs"
         }
     }
 }
@@ -139,14 +130,13 @@ struct FolderPicker: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "folder").foregroundStyle(Color.inkSoft)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Save to").font(.system(size: 11)).foregroundStyle(Color.inkSoft)
-                Text(preferences.exportFolder?.lastPathComponent ?? "Next to each original").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text("Save to").font(.ui(13)).foregroundStyle(Color.inkSoft)
+                Text(preferences.exportFolder?.lastPathComponent ?? "Next to each original").font(.ui(16)).lineLimit(1)
             }
             .help(preferences.exportFolder?.path ?? "")
             Spacer()
-            if preferences.exportFolder != nil { Button("Reset") { preferences.exportFolder = nil }.buttonStyle(.borderless) }
+            if preferences.exportFolder != nil { Button("Reset") { preferences.exportFolder = nil }.buttonStyle(WordButton()) }
             Button("Choose…") {
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
@@ -155,7 +145,7 @@ struct FolderPicker: View {
                 panel.prompt = "Choose"
                 if panel.runModal() == .OK { preferences.exportFolder = panel.url }
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(WordButton())
         }
     }
 }

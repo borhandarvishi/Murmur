@@ -66,6 +66,8 @@ import MurmurCore
     }
 
     var name: String { url.lastPathComponent }
+    /// The name without what follows the dot.
+    var title: String { url.deletingPathExtension().lastPathComponent }
     var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
     private var file: URL { Folders.transcripts.appending(path: "\(id).json") }
 

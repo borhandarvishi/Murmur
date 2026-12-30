@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import MurmurCore
 
 /// Plays the selected file and tells where it is.
 @Observable final class Player {
@@ -13,17 +14,27 @@ import Observation
     private(set) var isPlayable = false
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
 
+    var skipsSilences = false
+    /// Where people speak, for skipping the rest.
+    @ObservationIgnored var transcript: Transcript?
+
     @ObservationIgnored private var url: URL?
     @ObservationIgnored private var observers: [Any] = []
 
     init() {
         observers.append(player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.time = time.seconds.isFinite ? time.seconds : 0 }
+            MainActor.assumeIsolated { self?.moved(to: time.seconds.isFinite ? time.seconds : 0) }
         })
         observers.append(player.observe(\.timeControlStatus) { [weak self] player, _ in
             let playing = player.timeControlStatus != .paused
             Task { @MainActor in self?.isPlaying = playing }
         })
+    }
+
+    private func moved(to time: Double) {
+        self.time = time
+        guard skipsSilences, isPlaying, let next = transcript?.speech(after: time) else { return }
+        seek(to: next)
     }
 
     func open(_ url: URL?) async {
@@ -57,6 +68,11 @@ import Observation
     func seek(to seconds: Double) {
         time = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func skip(_ seconds: Double) {
+        guard isPlayable, let length = player.currentItem?.duration.seconds, length.isFinite else { return }
+        seek(to: min(max(time + seconds, 0), length))
     }
 
     func pause() { player.pause() }

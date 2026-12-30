@@ -1,33 +1,54 @@
 import SwiftUI
 import MurmurCore
 
-/// The app's colors, for light and dark.
+/// The app's colors: a page under an evening sky, or under a night sky.
 extension Color {
-    static let accent = adaptive(light: 0xE8482B, dark: 0xFF6B4A)
-    static let canvas = adaptive(light: 0xFFFFFF, dark: 0x101114)
-    static let sidebar = adaptive(light: 0xF4F5F7, dark: 0x17181C)
-    static let raised = adaptive(light: 0xECEEF1, dark: 0x212329)
-    static let hairline = adaptive(light: 0x000000, dark: 0xFFFFFF, opacity: 0.08)
-    static let ink = adaptive(light: 0x15171C, dark: 0xF2F3F5)
-    static let inkSoft = adaptive(light: 0x5F6673, dark: 0x9BA1AD)
-    static let inkFaint = adaptive(light: 0x8D94A1, dark: 0x6D7380)
+    static let ink = adaptive(light: 0x1A2238, dark: 0xECE8DC)
+    static let inkSoft = adaptive(light: 0x4F5872, dark: 0xA3ABC2)
+    static let inkFaint = adaptive(light: 0x6A7289, dark: 0x838BA4)
+    static let page = adaptive(light: 0xF3F5F7, dark: 0x10131C)
+    static let raised = adaptive(light: 0xE4E8EE, dark: 0x1E2436)
+    static let hairline = adaptive(light: 0xCBD1DB, dark: 0x2C3349)
+    static let accent = adaptive(light: 0x6D3D63, dark: 0xDCA3CD)
+    static let alarm = adaptive(light: 0x9E3630, dark: 0xF19C8C)
+    /// The pen that marks the spoken word, and what is written under it.
+    static let marker = adaptive(light: 0xF3E14C, dark: 0xE9D658)
+    static let marked = Color(.sRGB, red: 0.102, green: 0.133, blue: 0.22)
 
-    private static func adaptive(light: UInt32, dark: UInt32, opacity: CGFloat = 1) -> Color {
+    fileprivate static let sky: [(Color, Double)] = [
+        (adaptive(light: 0x8B9AB8, dark: 0x0C1020), 0), (adaptive(light: 0xB3B9CC, dark: 0x1B2342), 0.4),
+        (adaptive(light: 0xD9D3D6, dark: 0x3A3355), 0.68), (adaptive(light: 0xEFE6BF, dark: 0x5B4358), 0.86), (page, 1),
+    ]
+
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
             return NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255,
-                           blue: CGFloat(hex & 255) / 255, alpha: opacity)
+                           blue: CGFloat(hex & 255) / 255, alpha: 1)
         })
     }
 }
 
+/// Fades into the page at its lower edge.
+struct SkyView: View {
+    var body: some View {
+        LinearGradient(stops: Color.sky.map { .init(color: $0.0, location: $0.1) }, startPoint: .top, endPoint: .bottom)
+    }
+}
+
 extension Font {
-    /// For transcripts: Vazirmatn where the system font has no good letters.
+    static func ui(_ size: CGFloat, bold: Bool = false) -> Font { face(bold ? "Optima-Bold" : "Optima-Regular", size, bold: bold) }
+
     static func transcript(_ language: String?, _ size: CGFloat) -> Font {
-        LanguageCatalog.isRightToLeft(language ?? "") ? .custom("Vazirmatn", size: size).weight(.medium) : .system(size: size, weight: .medium)
+        LanguageCatalog.isRightToLeft(language ?? "") ? .custom("Vazirmatn", fixedSize: size) : face("Charter-Roman", size)
     }
 
-    static func time(_ size: CGFloat) -> Font { .system(size: size, weight: .medium).monospacedDigit() }
+    /// A Latin face that takes its Persian and Arabic letters from Vazirmatn.
+    private static func face(_ name: String, _ size: CGFloat, bold: Bool = false) -> Font {
+        let persian = NSFontDescriptor(fontAttributes: [.family: "Vazirmatn", .face: bold ? "Bold" : "Regular"])
+        let descriptor = NSFontDescriptor(name: name, size: size).addingAttributes([.cascadeList: [persian]])
+        return Font(NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size))
+    }
 }
 
 /// 1:05:09 or 5:09
@@ -47,20 +68,21 @@ extension View {
     }
 }
 
+// MARK: - Controls
+
 /// The one important action on a screen.
 struct PrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 34)
-            .background(Color(nsColor: NSColor(srgbRed: 0.89, green: 0.27, blue: 0.15, alpha: 1)), in: .capsule)
-            .brightness(configuration.isPressed ? -0.08 : 0)
+            .font(.ui(15))
+            .foregroundStyle(Color.page)
+            .padding(.horizontal, 15)
+            .frame(height: 32)
+            .background(Color.ink.opacity(configuration.isPressed ? 0.8 : 1), in: .rect(cornerRadius: 3))
             .opacity(isEnabled ? 1 : 0.4)
-            .contentShape(.capsule)
+            .contentShape(.rect)
     }
 }
 
@@ -70,66 +92,66 @@ struct SoftButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .medium))
+            .font(.ui(15))
             .foregroundStyle(Color.ink)
             .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(Color.raised, in: .capsule)
-            .brightness(configuration.isPressed ? -0.06 : isHovered ? 0.04 : 0)
+            .frame(height: 32)
+            .background(Color.ink.opacity(configuration.isPressed ? 0.14 : isHovered ? 0.07 : 0), in: .rect(cornerRadius: 3))
+            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Color.ink.opacity(0.45)) }
             .opacity(isEnabled ? 1 : 0.4)
-            .contentShape(.capsule)
+            .contentShape(.rect)
             .onHover { isHovered = $0 }
     }
 }
 
-/// A round button that is only a symbol.
-struct IconButton: ButtonStyle {
-    var size: CGFloat = 32
+/// An action written as a word, underlined under the pointer.
+struct WordButton: ButtonStyle {
+    var size: CGFloat = 15
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .labelStyle(.iconOnly)
-            .font(.system(size: size * 0.44, weight: .medium))
-            .foregroundStyle(isHovered && isEnabled ? Color.ink : Color.inkSoft)
-            .frame(width: size, height: size)
-            .background(isHovered && isEnabled ? Color.raised : .clear, in: .circle)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
-            .contentShape(.circle)
+            .font(.ui(size))
+            .foregroundStyle(Color.ink)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.ink).frame(height: 1).offset(y: 2).opacity(isHovered && isEnabled ? 1 : 0)
+            }
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+            .padding(.vertical, 5)
+            .contentShape(.rect)
             .onHover { isHovered = $0 }
     }
 }
 
-/// Bars of loudness. The played part is colored.
-struct WaveformView: View {
-    let levels: [Float]
-    /// How much of the width the levels cover, for a file that is still being heard.
-    var extent = 1.0
-    var played = 0.0
-    var barWidth: CGFloat = 3
-    var color = Color.accent
+struct Bar: View {
+    let value: Double
 
     var body: some View {
-        Canvas { context, size in
-            let step = barWidth * 1.75
-            let count = max(Int(size.width / step), 1)
-            // How many levels one bar stands for.
-            let share = Double(levels.count) / (Double(count) * extent)
-            for index in 0..<count {
-                let place = (Double(index) + 0.5) / Double(count)
-                let isHeard = place <= extent
-                var height = barWidth
-                if isHeard, !levels.isEmpty {
-                    let from = min(Int(Double(index) * share), levels.count - 1)
-                    let to = min(max(Int(Double(index + 1) * share), from + 1), levels.count)
-                    height = max(barWidth, CGFloat(levels[from..<to].reduce(0, +) / Float(to - from)) * size.height)
-                }
-                let x = CGFloat(place) * size.width - barWidth / 2
-                let bar = CGRect(x: x, y: (size.height - height) / 2, width: barWidth, height: height)
-                let shade = place <= played ? color : Color.inkFaint.opacity(isHeard ? 0.55 : 0.2)
-                context.fill(Path(roundedRect: bar, cornerRadius: barWidth / 2), with: .color(shade))
+        GeometryReader { area in
+            Rectangle().fill(Color.hairline)
+            Rectangle().fill(Color.ink).frame(width: max(2, area.size.width * min(value, 1)))
+                .animation(.smooth, value: value)
+        }
+        .frame(height: 2)
+        .accessibilityElement()
+        .accessibilityValue("\(Int(value * 100)) percent")
+    }
+}
+
+/// Text to search for, written on a line.
+struct SearchField: View {
+    @Binding var text: String
+    let prompt: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            TextField(prompt, text: $text).textFieldStyle(.plain).font(.ui(15))
+            if !text.isEmpty {
+                Button("Clear") { text = "" }.buttonStyle(WordButton(size: 13))
             }
         }
+        .frame(height: 26)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.ink.opacity(0.4)).frame(height: 1) }
     }
 }

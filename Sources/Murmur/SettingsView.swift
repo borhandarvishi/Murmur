@@ -58,7 +58,7 @@ private struct GeneralSettings: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).font(.ui(14)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var languages: some View {
@@ -74,7 +74,7 @@ private struct LanguageSettings: View {
         VStack(spacing: 0) {
             SearchField(text: $search, prompt: "Find a language").padding(.horizontal, 20).padding(.vertical, 14)
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: 0) {
                     ForEach(shown) { PackRow(pack: $0) }
                 }
                 .padding(.horizontal, 20)
@@ -98,27 +98,26 @@ private struct PackRow: View {
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(pack.name).font(.system(size: 14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                Text(detail).font(.system(size: 12)).foregroundStyle(isFailed ? Color.accent : Color.inkSoft)
+                Text(pack.name).font(.ui(16)).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.ui(14)).foregroundStyle(isFailed ? Color.alarm : Color.inkSoft)
             }
             Spacer(minLength: 0)
             switch packs.statuses[pack.id] ?? .available {
             case .bundled:
-                Text("Included").font(.system(size: 12)).foregroundStyle(Color.inkSoft)
+                Text("Included").font(.ui(14)).foregroundStyle(Color.inkSoft)
             case .installed:
                 Button("Remove") { packs.remove(pack) }.buttonStyle(SoftButton())
             case .downloading(let progress):
                 Bar(value: progress).frame(width: 90)
-                Button("Cancel", systemImage: "xmark") { packs.cancel(pack) }.buttonStyle(IconButton(size: 26))
+                Button("Cancel") { packs.cancel(pack) }.buttonStyle(WordButton())
             case .available:
                 Button("Get") { packs.download(pack) }.buttonStyle(SoftButton())
             case .failed:
                 Button("Try again") { packs.download(pack) }.buttonStyle(SoftButton())
             }
         }
-        .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color.sidebar, in: .rect(cornerRadius: 14))
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
         .foregroundStyle(Color.ink)
     }
 

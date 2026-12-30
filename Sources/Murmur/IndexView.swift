@@ -1,7 +1,8 @@
 import SwiftUI
 import MurmurCore
 
-struct SidebarView: View {
+/// The files, like the index of a book.
+struct IndexView: View {
     @Environment(Library.self) private var library
     @Environment(Recorder.self) private var recorder
     @Environment(PackStore.self) private var packs
@@ -15,18 +16,8 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                LogoView(size: 24, ink: .ink)
-                Text("Murmur").font(.system(size: 16, weight: .semibold)).tracking(-0.2)
-                Spacer()
-                SettingsLink { Label("Settings", systemImage: "gearshape") }.buttonStyle(IconButton(size: 28)).help("Settings")
-            }
-            .padding(.top, 48)
-            .padding(.horizontal, 16)
-
-            HStack(spacing: 8) {
-                Button { chooseMedia() } label: { Label("Add media", systemImage: "plus").frame(maxWidth: .infinity) }
-                    .buttonStyle(PrimaryButton())
+            HStack(alignment: .firstTextBaseline, spacing: 18) {
+                Button("Add files") { chooseMedia() }.help("Videos, audio or whole folders")
                 Menu {
                     ForEach(packs.languages, id: \.self) { code in
                         Button("Record in \(LanguageCatalog.name(code))") {
@@ -35,28 +26,24 @@ struct SidebarView: View {
                         }
                     }
                 } label: {
-                    Label("Record", systemImage: "mic.fill")
+                    Text("Record")
                 } primaryAction: {
                     recorder.start()
                 }
-                    .menuStyle(.button)
-                    .buttonStyle(SoftButton())
-                    .fixedSize()
-                    .help("Record in \(LanguageCatalog.name(library.preferences.recordingLanguage)). Hold for other languages.")
-                    .disabled(recorder.phase != .idle)
+                .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+                .help("Record in \(LanguageCatalog.name(library.preferences.recordingLanguage)). Hold for other languages.")
+                Spacer(minLength: 0)
+                SettingsLink { Text("Settings") }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 16)
-
-            if library.items.isEmpty {
-                Spacer()
-            } else {
-                SearchField(text: $search, prompt: "Find a file").padding(.horizontal, 14).padding(.top, 12)
-                list
-                QueueCard().padding(12)
+            .buttonStyle(WordButton())
+            .padding(.bottom, 8)
+            Rectangle().fill(Color.hairline).frame(height: 1)
+            if library.items.count > 8 {
+                SearchField(text: $search, prompt: "Find a file").padding(.top, 8)
             }
+            list
+            QueueLine().padding(.bottom, 20)
         }
-        .background(Color.sidebar)
         .confirmationDialog("Remove \(files(removing.count)) and the transcripts?", isPresented: Binding { !removing.isEmpty } set: { if !$0 { removing = [] } }) {
             Button("Remove", role: .destructive) { library.remove(removing) }
             Button("Cancel", role: .cancel) {}
@@ -68,17 +55,17 @@ struct SidebarView: View {
     private var list: some View {
         ScrollViewReader { scroller in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(sections, id: \.folder) { section in
                         if let folder = section.folder {
-                            Text(folder.replacing("/", with: "  ›  "))
-                                .font(.system(size: 11, weight: .semibold))
+                            Text(folder.replacing("/", with: " › "))
+                                .font(.ui(13))
                                 .foregroundStyle(Color.inkFaint)
                                 .lineLimit(1).truncationMode(.head)
-                                .padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 4)
+                                .padding(.top, 14).padding(.bottom, 2)
                         }
                         ForEach(section.items) { item in
-                            MediaRow(item: item, isSelected: library.selection.contains(item.id))
+                            IndexRow(item: item, isSelected: library.selection.contains(item.id))
                                 .id(item.id)
                                 .onTapGesture { click(item) }
                                 .contextMenu { menu(for: item) }
@@ -86,9 +73,11 @@ struct SidebarView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.leading, 18)  // room for the comma beside a selected file
                 .padding(.vertical, 6)
             }
+            .padding(.leading, -18)
+            .scrollIndicators(.never)
             .focusable()
             .focusEffectDisabled()
             .focused($isFocused)
@@ -167,108 +156,62 @@ struct SidebarView: View {
     }
 }
 
-private struct MediaRow: View {
+private struct IndexRow: View {
     let item: MediaItem
     let isSelected: Bool
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 11) {
-            Thumbnail(url: item.url)
-                .overlay {
-                    if item.state == .working {
-                        Color.black.opacity(0.5).clipShape(.rect(cornerRadius: 7))
-                        Circle().stroke(.white.opacity(0.25), lineWidth: 2.5).frame(width: 20)
-                        Circle().trim(from: 0, to: item.progress).stroke(LogoView.warm, style: .init(lineWidth: 2.5, lineCap: .round))
-                            .rotationEffect(.degrees(-90)).frame(width: 20)
-                            .animation(.linear(duration: 0.3), value: item.progress)
-                    }
-                }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.url.deletingPathExtension().lastPathComponent)
-                    .font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                status.font(.system(size: 11).monospacedDigit()).foregroundStyle(Color.inkSoft).lineLimit(1)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(item.title)
+                .font(.ui(15, bold: isSelected)).lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(isSelected || isHovered ? Color.ink : Color.inkSoft)
             Spacer(minLength: 0)
+            status.font(.ui(14)).foregroundStyle(isSelected ? Color.ink : Color.inkFaint).fixedSize()
         }
-        .padding(7)
-        .background(isSelected ? Color.accent.opacity(0.16) : isHovered ? Color.raised.opacity(0.7) : .clear, in: .rect(cornerRadius: 11))
+        .padding(.vertical, 6)
+        .overlay(alignment: .leading) {
+            if isSelected { CommaView(height: 15).foregroundStyle(Color.ink).offset(x: -16) }
+        }
         .contentShape(.rect)
         .onHover { isHovered = $0 }
-        .help(item.url.path)
+        .help(help)
     }
+
+    private var help: String { if case .failed(let reason) = item.state { reason } else { item.url.path } }
 
     @ViewBuilder private var status: some View {
         switch item.state {
         case .waiting: Text("Waiting")
-        case .working: Text("Transcribing \(Int(item.progress * 100))%")
-        case .done: Text("\(clock(item.duration))  ·  \(LanguageCatalog.name(item.detectedLanguage ?? ""))")
-        case .failed(let reason): Text(reason).foregroundStyle(Color.accent)
+        case .working: Text("\(Int(item.progress * 100))%")
+        case .done: Text(clock(item.duration))
+        case .failed: Text(item.missingLanguage == nil ? "Failed" : "Language?").foregroundStyle(Color.alarm)
         }
     }
 }
 
 /// How far the whole queue is.
-private struct QueueCard: View {
+private struct QueueLine: View {
     @Environment(Library.self) private var library
 
     var body: some View {
         let done = library.finished.count, total = library.items.count
-        let isActive = library.isWorking || library.hasWaiting
-        if isActive || library.isScanning {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack {
-                    Text(library.isScanning ? "Reading folder…" : library.isPaused && !library.isWorking ? "Paused" : "Transcribing")
-                        .font(.system(size: 12, weight: .semibold))
-                    Spacer()
-                    Text("\(done) of \(total)").font(.time(12)).foregroundStyle(Color.inkSoft)
-                    if library.hasWaiting {
-                        Button(library.isPaused ? "Continue" : "Pause", systemImage: library.isPaused ? "play.fill" : "pause.fill") {
-                            library.isPaused ? library.resume() : library.pause()
-                        }
-                        .buttonStyle(IconButton(size: 24))
-                        .help(library.isPaused ? "Continue" : "Stop after the current files")
-                    }
-                }
+        if library.isWorking || library.hasWaiting || library.isScanning {
+            VStack(alignment: .leading, spacing: 8) {
                 let running = library.items.filter { $0.state == .working }.reduce(0) { $0 + $1.progress }
                 Bar(value: (Double(done) + running) / Double(max(total, 1)))
-            }
-            .padding(12)
-            .background(Color.raised, in: .rect(cornerRadius: 13))
-        }
-    }
-}
-
-struct Bar: View {
-    let value: Double
-
-    var body: some View {
-        GeometryReader { area in
-            Capsule().fill(Color.hairline)
-            Capsule().fill(Color.accent).frame(width: max(4, area.size.width * min(value, 1)))
-                .animation(.smooth, value: value)
-        }
-        .frame(height: 4)
-        .accessibilityElement()
-        .accessibilityValue("\(Int(value * 100)) percent")
-    }
-}
-
-struct SearchField: View {
-    @Binding var text: String
-    let prompt: String
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.inkFaint)
-            TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 13))
-            if !text.isEmpty {
-                Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Color.inkFaint)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(library.isScanning ? "Reading folder…" : library.isPaused && !library.isWorking ? "Paused at \(done) of \(total)" : "\(done) of \(total) written")
+                        .foregroundStyle(Color.inkSoft)
+                    Spacer()
+                    if library.hasWaiting {
+                        Button(library.isPaused ? "Continue" : "Pause") { library.isPaused ? library.resume() : library.pause() }
+                            .buttonStyle(WordButton(size: 14))
+                            .help(library.isPaused ? "Go on with the queue" : "Stop after the current files")
+                    }
+                }
+                .font(.ui(14))
             }
         }
-        .padding(.horizontal, 11)
-        .frame(height: 32)
-        .background(Color.raised, in: .capsule)
     }
 }

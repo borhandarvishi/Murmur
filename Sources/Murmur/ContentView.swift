@@ -8,12 +8,20 @@ struct ContentView: View {
     @State private var isDropping = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            SidebarView().frame(width: 280)
-            Rectangle().fill(Color.hairline).frame(width: 1)
-            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+        GeometryReader { window in
+            let sky = PageLayout.skyHeight(in: window.size.height)
+            ZStack(alignment: .topLeading) {
+                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if recorder.phase == .idle, !library.items.isEmpty {
+                    IndexView()
+                        .frame(width: PageLayout.index)
+                        .padding(.top, sky)
+                        .padding(.leading, PageLayout.margin)
+                }
+            }
+            .environment(\.skyHeight, sky)
         }
-        .background(Color.canvas)
+        .background(Color.page)
         .foregroundStyle(Color.ink)
         .ignoresSafeArea()
         .dropDestination(for: URL.self) { urls, _ in
@@ -48,13 +56,13 @@ struct ContentView: View {
 
 private struct DropHint: View {
     var body: some View {
-        VStack(spacing: 18) {
-            LogoView(size: 84, ink: .white)
-            Text("Drop to transcribe").font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
+        VStack(spacing: 20) {
+            CommaView(height: 110)
+            Text("Let go, and it will be written down").font(.ui(28))
         }
+        .foregroundStyle(Color.ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black.opacity(0.72))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(LogoView.warm, lineWidth: 2).padding(14) }
+        .background(Color.page.opacity(0.94))
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .transition(.opacity)
@@ -65,28 +73,46 @@ private struct DropHint: View {
 struct WelcomeView: View {
     @Environment(Recorder.self) private var recorder
     @Environment(\.chooseMedia) private var chooseMedia
+    @Environment(\.accessibilityReduceMotion) private var isStill
+    @State private var opened = Date.now
+    @State private var isGathering = true
+
+    private static let gathering = 3.2
 
     var body: some View {
-        VStack(spacing: 0) {
-            LogoView(size: 116, ink: .ink)
-            Text("Every word, written down.")
-                .font(.system(size: 34, weight: .semibold))
-                .tracking(-0.6)
-                .padding(.top, 26)
-            Text("Drop videos, audio or a whole folder anywhere in this window.\nIt all happens on your Mac.")
-                .font(.system(size: 15))
-                .foregroundStyle(Color.inkSoft)
-                .multilineTextAlignment(.center)
-                .lineSpacing(4)
-                .padding(.top, 10)
-            HStack(spacing: 10) {
-                Button("Add media") { chooseMedia() }.buttonStyle(PrimaryButton())
-                Button("Record a meeting") { recorder.start() }.buttonStyle(SoftButton())
+        HStack(spacing: 30) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Murmur").font(.ui(64)).tracking(-1)
+                Text("Turns what people say into text you can read, search and keep. Drop a video, a recording or a whole folder anywhere in this window.")
+                    .font(.ui(19)).lineSpacing(5).frame(maxWidth: 430, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+                HStack(spacing: 12) {
+                    Button("Choose files") { chooseMedia() }.buttonStyle(PrimaryButton())
+                    Button("Record a meeting") { recorder.start() }.buttonStyle(SoftButton())
+                }
+                .padding(.top, 30)
+                HStack(spacing: 18) {
+                    Text("Nothing leaves this Mac.")
+                    SettingsLink { Text("Settings") }.buttonStyle(WordButton())
+                }
+                .font(.ui(15))
+                .padding(.top, 34)
             }
-            .padding(.top, 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !isGathering)) { moment in
+                let part = min(moment.date.timeIntervalSince(opened) / Self.gathering, 1)
+                MarkView(gathered: isStill || !isGathering ? 1 : part, color: .ink)
+            }
+            .frame(maxWidth: 430, maxHeight: 560)
         }
-        .padding(40)
+        .padding(.horizontal, 80)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { SkyView() }
+        .task {
+            try? await Task.sleep(for: .seconds(Self.gathering))
+            isGathering = false
+        }
     }
 }
 
@@ -98,31 +124,42 @@ struct SelectionView: View {
     var body: some View {
         let items = library.selectedItems
         let done = items.filter { $0.state == .done }
-        VStack(spacing: 0) {
+        Page(title: items.isEmpty ? "Murmur" : "\(files(items.count)) selected") {
+            if !items.isEmpty { Text(done.isEmpty ? "None is ready yet" : "\(done.count) ready, \(clock(done.reduce(0) { $0 + $1.duration })) in total") }
+        } actions: {
+            if !items.isEmpty {
+                Menu("Copy") {
+                    Button("With Times") { library.copy(done, timed: true) }
+                    Button("Text Only") { library.copy(done, timed: false) }
+                }
+                .menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden).fixedSize().disabled(done.isEmpty)
+                Button("Export") { exports.ids = library.selection }.buttonStyle(PrimaryButton()).disabled(done.isEmpty)
+            }
+        } sound: {
+            FlockGroup(recordings: done.prefix(12).compactMap { $0.transcript?.waveform })
+        } content: {
             if items.isEmpty {
-                Text("Select a file").font(.system(size: 15)).foregroundStyle(Color.inkSoft)
+                Notice(title: "Pick a file", detail: "Hold Command or Shift to pick several and export them together.") {}
             } else {
-                ZStack {
-                    ForEach(Array(items.prefix(3).enumerated().reversed()), id: \.element.id) { index, item in
-                        Thumbnail(url: item.url, width: 200)
-                            .clipShape(.rect(cornerRadius: 14))
-                            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
-                            .rotationEffect(.degrees([0, -7, 7][index]))
-                            .offset(x: [0, -34, 34][index], y: [0, 6, 6][index])
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(items) { item in
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(item.title).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 20)
+                                Text(item.state == .done ? clock(item.duration) : "Not ready").foregroundStyle(Color.inkSoft)
+                            }
+                            .font(.ui(17))
+                            .padding(.vertical, 10)
+                            .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline).frame(height: 1) }
+                        }
                     }
+                    .padding(.leading, 28)
+                    .frame(maxWidth: 640)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text("\(files(items.count)) selected").font(.system(size: 26, weight: .semibold)).tracking(-0.4).padding(.top, 34)
-                Text(done.isEmpty ? "None of them is ready yet." : "\(done.count) ready, \(clock(done.reduce(0) { $0 + $1.duration })) in total")
-                    .font(.system(size: 14)).foregroundStyle(Color.inkSoft).padding(.top, 6)
-                HStack(spacing: 10) {
-                    Button("Export…") { exports.ids = library.selection }.buttonStyle(PrimaryButton())
-                    Button("Copy with times") { library.copy(done, timed: true) }.buttonStyle(SoftButton())
-                    Button("Copy text") { library.copy(done, timed: false) }.buttonStyle(SoftButton())
-                }
-                .disabled(done.isEmpty)
-                .padding(.top, 24)
+                .scrollIndicators(.never)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

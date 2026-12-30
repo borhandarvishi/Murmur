@@ -50,12 +50,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_: Notification) {
-        // Space plays and pauses, except while typing.
+        // Space plays and pauses, and the side arrows go five seconds back or on, except while typing.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [player] event in
-            let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
-            guard event.keyCode == 49, plain, player.isPlayable, let window = event.window,
-                  window.attachedSheet == nil, window.sheetParent == nil, !(window.firstResponder is NSText) else { return event }
-            player.toggle()
+            guard event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  player.isPlayable, let window = event.window, window.attachedSheet == nil, window.sheetParent == nil,
+                  !(window.firstResponder is NSText) else { return event }
+            switch event.keyCode {
+            case 49: player.toggle()
+            case 123: player.skip(-5)
+            case 124: player.skip(5)
+            default: return event
+            }
             return nil
         }
     }
