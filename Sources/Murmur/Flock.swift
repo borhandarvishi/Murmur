@@ -106,6 +106,8 @@ struct FlockTimeline: View {
     @State private var isMoving = false
 
     private static let calming = 1.4
+    /// Birds at the ends of a recording reach this far outside of it.
+    private static let overhang = 12.0
 
     var body: some View {
         HStack(spacing: 20) {
@@ -125,10 +127,13 @@ struct FlockTimeline: View {
             GeometryReader { area in
                 let head = min(player.time / length, 1) * area.size.width
                 TimelineView(.animation(minimumInterval: 1 / 20, paused: !isMoving)) { moment in
-                    Canvas { context, size in
-                        flock.draw(context, size: size, levels: levels, heard: heard, played: player.time / length,
+                    Canvas { context, _ in
+                        var context = context
+                        context.translateBy(x: Self.overhang, y: Self.overhang)
+                        flock.draw(context, size: area.size, levels: levels, heard: heard, played: player.time / length,
                                    stir: stir(at: moment.date), time: moment.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000))
                     }
+                    .padding(-Self.overhang)
                 }
                 .overlay {
                     ZStack(alignment: .topLeading) {

@@ -419,9 +419,9 @@ private struct LibrarySky: View {
 
     /// Longer projects are wider, though not in proportion: an hour beside a minute must leave the minute visible.
     private func spans(in width: Double) -> [ClosedRange<Double>] {
-        let gap = 18.0, weights = items.map { sqrt(max($0.duration, 20)) }
-        let free = max(width - gap * Double(max(items.count - 1, 0)), 1), unit = min(free / max(weights.reduce(0, +), 1), 34)
-        var x = 0.0
+        let gap = 18.0, edge = 10.0, weights = items.map { sqrt(max($0.duration, 20)) }
+        let free = max(width - 2 * edge - gap * Double(max(items.count - 1, 0)), 1), unit = min(free / max(weights.reduce(0, +), 1), 34)
+        var x = edge
         return weights.map { weight in
             defer { x += weight * unit + gap }
             return x...(x + weight * unit)
