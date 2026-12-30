@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+build/
+.swiftpm/
+*.xcodeproj/
+
+# Fetched or built by Scripts/setup.sh
+/Models/
+/Vendor/
+/.toolchain/
