@@ -4,9 +4,10 @@
 <h1 align="center">Murmur</h1>
 <p align="center">Turns videos, audio and meetings into text on your Mac. Nothing is uploaded.</p>
 
-![A video playing while the transcript follows along](docs/screenshot.png)
-
-![A folder of projects](docs/library.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/project-dark.png">
+  <img src="docs/project-light.png" alt="A video playing while the transcript follows along">
+</picture>
 
 ## What it does
 
@@ -20,6 +21,11 @@
 - **Lets you correct** any line with a double-click, and teach it the names and terms you use.
 - **Speaks many languages.** Persian, English, Russian and Ukrainian are included. Dozens more download from inside the app, about 35 MB each.
 - **Has two skies.** Sunrise in light mode, sunset in dark. The sun crosses the horizon as a recording plays.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/library-dark.png">
+  <img src="docs/library-light.png" alt="The library with its folders">
+</picture>
 
 On an M1 MacBook Pro, one file runs at about 60 times real time and four at once at about 140 times, measured with synthetic English speech.
 
