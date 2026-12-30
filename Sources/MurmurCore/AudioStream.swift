@@ -105,7 +105,7 @@ final class SystemAudioStream: AudioStream {
 /// Reads what macOS can't (mkv, webm, avi, …) with ffmpeg, if there is one.
 final class FFmpegAudioStream: AudioStream {
     let duration: Double
-    private let process = Process()
+    private let process: Process
     private let output = Pipe()
     private let log: URL
     private var rest = Data()
@@ -121,12 +121,11 @@ final class FFmpegAudioStream: AudioStream {
         duration = Self.probe(url)
         log = FileManager.default.temporaryDirectory.appending(path: "murmur-\(UUID().uuidString).log")
         FileManager.default.createFile(atPath: log.path, contents: nil)
-        process.executableURL = ffmpeg
-        process.arguments = [
+        process = confined(ffmpeg, toReading: url, arguments: [
             "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-i", "file:\(url.path)",
             "-map", "0:a:0", "-vn", "-sn", "-dn", "-af", "aresample=\(sampleRate):async=1:first_pts=0",
             "-ac", "1", "-f", "f32le", "-",
-        ]
+        ])
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = try FileHandle(forWritingTo: log)
@@ -161,13 +160,39 @@ final class FFmpegAudioStream: AudioStream {
 
     private static func probe(_ url: URL) -> Double {
         guard let ffprobe = executable("ffprobe") else { return 0 }
-        let process = Process(), output = Pipe()
-        process.executableURL = ffprobe
-        process.arguments = ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "file:\(url.path)"]
+        let output = Pipe()
+        let process = confined(ffprobe, toReading: url, arguments: [
+            "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "file:\(url.path)",
+        ])
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return 0 }
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         return Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
     }
+}
+
+/// A tool that can read one file, and otherwise neither the user's files nor the network, and that can't write or start
+/// anything. A media file made to attack the tool then has nothing to gain.
+func confined(_ tool: URL, toReading file: URL, arguments: [String]) -> Process {
+    func real(_ url: URL) -> String {
+        guard let path = realpath(url.path, nil) else { return url.path }
+        defer { free(path) }
+        return String(cString: path)
+    }
+    let rules = """
+        (version 1)
+        (allow default)
+        (deny network*)
+        (deny file-write* (require-not (literal "/dev/null")))
+        (deny file-read-data (subpath "/Users") (subpath "/Volumes") (subpath "/private/var/folders"))
+        (allow file-read-data (literal (param "FILE")) (literal (param "TOOL")))
+        (deny process-fork)
+        (deny process-exec*)
+        (allow process-exec* (literal (param "TOOL")))
+        """
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/sandbox-exec")
+    process.arguments = ["-D", "FILE=\(real(file))", "-D", "TOOL=\(real(tool))", "-p", rules, real(tool)] + arguments
+    return process
 }

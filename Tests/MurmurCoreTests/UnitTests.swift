@@ -120,3 +120,68 @@ private func temporaryFolder() throws -> URL {
         #expect(throws: MurmurError.self) { try ModelFiles.gunzip(Data("<html>not a model at all</html>".utf8)) }
     }
 }
+
+@Suite struct ConfinedToolTests {
+    private func run(_ tool: String, _ arguments: [String], file: URL) throws -> (status: Int32, output: String) {
+        let process = confined(URL(filePath: tool), toReading: file, arguments: arguments), output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return (process.terminationStatus, text)
+    }
+
+    @Test func readsOnlyItsFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mine = folder.appending(path: "my file.txt"), other = folder.appending(path: "other.txt"), new = folder.appending(path: "new.txt")
+        try Data("mine".utf8).write(to: mine)
+        try Data("other".utf8).write(to: other)
+
+        #expect(try run("/bin/cat", [mine.path], file: mine).output == "mine")
+        #expect(try run("/bin/cat", [other.path], file: mine) == (1, ""))
+        #expect(try run("/usr/bin/touch", [new.path], file: mine).status != 0)
+        #expect(try run("/bin/sh", ["-c", "/bin/cat '\(mine.path)'"], file: mine).output.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: new.path))
+    }
+
+    @Test func cannotReachTheNetwork() throws {
+        // To this Mac itself, where the refusal comes at once: 7 is "couldn't connect", which the rules cause as well,
+        // so a listener shows the difference.
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(listener) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let isReady = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener, $0, size) == 0 && listen(listener, 1) == 0 && getsockname(listener, $0, &size) == 0
+            }
+        }
+        #expect(isReady)
+        let port = String(UInt16(bigEndian: address.sin_port))
+        let file = URL(filePath: "/dev/null")
+        #expect(try run("/usr/bin/nc", ["-z", "127.0.0.1", port], file: file).status != 0)
+        let free = try Process.run(URL(filePath: "/usr/bin/nc"), arguments: ["-z", "127.0.0.1", port])
+        free.waitUntilExit()
+        #expect(free.terminationStatus == 0)
+    }
+}
+
+@Suite struct SilenceTests {
+    @Test func skipsOnlyLongSilences() {
+        let transcript = Transcript(language: "en", duration: 30, segments: [
+            Segment(id: 0, start: 5, end: 7, text: "One."), Segment(id: 1, start: 8, end: 10, text: "Two."),
+            Segment(id: 2, start: 20, end: 22, text: "Three."),
+        ])
+        #expect(transcript.speech(after: 0) == 4.7)
+        #expect(transcript.speech(after: 6) == nil)
+        #expect(transcript.speech(after: 7.5) == nil)
+        #expect(transcript.speech(after: 10.1) == nil)
+        #expect(transcript.speech(after: 11) == 19.7)
+        #expect(transcript.speech(after: 25) == nil)
+    }
+}
