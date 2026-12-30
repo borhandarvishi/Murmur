@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" alt="">
+  <img src="docs/icon.png" width="160" alt="">
 </p>
 <h1 align="center">Murmur</h1>
 <p align="center">Turns videos, audio and meetings into text on your Mac. Nothing is uploaded.</p>
@@ -10,10 +10,11 @@
 
 - **Takes a file, a batch or a whole folder.** Drop them on the window; Murmur works through them in order.
 - **Reads only the sound.** The picture of a video is never decoded, so an hour of 4K is as quick as an hour of audio.
-- **Follows along.** Play a file and the current line and word light up. Click any line to jump there.
+- **Shows the sound as a flock.** Birds gather where people speak and leave the silences empty, so you see where to jump.
+- **Follows along.** Play a file and the spoken word is marked. Click any word to hear it, or skip the silences.
 - **Records meetings.** The text appears while people speak, and is refined when you finish.
 - **Exports** text with times, plain text, SRT, WebVTT, CSV and JSON with the time of every word. Files are named after the original and can go next to it or into one folder.
-- **Lets you correct** any line, search the text, and teach it the names and terms you use.
+- **Lets you correct** any line with a double-click, search the text, and teach it the names and terms you use.
 - **Speaks many languages.** Persian, English, Russian and Ukrainian are included. Dozens more download from inside the app, about 35 MB each.
 
 On an M1 MacBook Pro, one file runs at about 60 times real time and four at once at about 140 times, measured with synthetic English speech.
@@ -36,6 +37,13 @@ Murmur asks for access only when it needs it:
 | Desktop, Documents, Downloads, external disks | You add files from there |
 
 It goes online only to download a language you pick.
+
+### Safety
+
+- Recognition runs in TinyASR, which is written in Rust. The app is written in Swift.
+- Language downloads are checked against known SHA-256 sums before they are opened.
+- FFmpeg runs in a macOS sandbox. It can read the one file it was given, and can't write files, start programs or use the network.
+- Your media files are only read. Exports never replace a file without asking.
 
 ## Build
 
