@@ -102,7 +102,7 @@ private struct PackRow: View {
                 Button("Remove") { packs.remove(pack) }.buttonStyle(SoftButton())
             case .downloading(let progress):
                 Bar(value: progress).frame(width: 90)
-                Button("Cancel") { packs.cancel(pack) }.buttonStyle(WordButton())
+                Button("Cancel") { packs.cancel(pack) }.wordButton()
             case .available:
                 Button("Get") { packs.download(pack) }.buttonStyle(SoftButton())
             case .failed:

@@ -12,7 +12,7 @@ struct RecordingView: View {
         } facts: {
             Text(LanguageCatalog.name(recorder.language))
         } actions: {
-            Button("Discard") { isDiscarding = true }.buttonStyle(WordButton()).disabled(!isLive)
+            Button("Discard") { isDiscarding = true }.wordButton().disabled(!isLive)
             Button { recorder.togglePause() } label: {
                 Label(recorder.phase == .paused ? "Go on" : "Pause", systemImage: recorder.phase == .paused ? "mic.fill" : "pause.fill")
             }

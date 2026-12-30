@@ -19,10 +19,10 @@ struct FolderList: View {
                         Text("Folders").foregroundStyle(Color.inkFaint)
                         Spacer()
                         Button("New folder", systemImage: "plus") { browser.naming = .newFolder([]) }
-                            .labelStyle(.iconOnly).buttonStyle(WordButton()).help("New folder")
+                            .buttonStyle(IconButton(symbol: 13, side: 30)).help("New folder").padding(.trailing, -9)
                     }
                     .font(.ui(14))
-                    .padding(.top, 18).padding(.bottom, 2)
+                    .padding(.top, 12)
                     ForEach(library.folders) { folder in
                         FolderRow(name: folder.name, filter: .folder(folder.id))
                             .contextMenu {
@@ -35,17 +35,19 @@ struct FolderList: View {
                     }
                 }
                 .padding(.leading, 18)  // room for the comma
+                .padding(.trailing, 9)
             }
             .padding(.leading, -18)
+            .padding(.trailing, -9)
             .scrollIndicators(.never)
             QueueLine().padding(.bottom, 14)
             HStack(spacing: 18) {
-                SettingsLink { Text("Settings") }.buttonStyle(WordButton())
+                SettingsLink { Text("Settings") }.wordButton()
                 Spacer()
                 Button(colorScheme == .dark ? "Sunrise" : "Sunset", systemImage: colorScheme == .dark ? "sunrise" : "sunset") {
                     preferences.look = colorScheme == .dark ? .light : .dark
                 }
-                .labelStyle(.iconOnly).font(.system(size: 15)).buttonStyle(.plain)
+                .buttonStyle(IconButton(symbol: 15)).padding(.trailing, -8).padding(.vertical, -6)
                 .help(colorScheme == .dark ? "Sunrise" : "Sunset")
             }
             .padding(.bottom, 22)
@@ -75,8 +77,10 @@ private struct FolderRow: View {
             .overlay(alignment: .leading) {
                 if isSelected { CommaView(height: 15).foregroundStyle(Color.ink).offset(x: -16) }
             }
-            .background { if isTargeted { RoundedRectangle(cornerRadius: 3).fill(Color.marker).padding(.horizontal, -8) } }
+            .padding(.horizontal, 8)
+            .background(isTargeted ? Color.marker : isHovered && !isSelected ? Color.ink.opacity(0.05) : .clear, in: .rect(cornerRadius: 3))
             .contentShape(.rect)
+            .padding(.horizontal, -8)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -108,7 +112,7 @@ private struct QueueLine: View {
                     Spacer()
                     if waiting > 0 {
                         Button(library.isPaused ? "Continue" : "Pause") { library.isPaused ? library.resume() : library.pause() }
-                            .buttonStyle(WordButton(size: 14))
+                            .wordButton(14)
                     }
                 }
                 .font(.ui(14))

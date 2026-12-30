@@ -63,12 +63,16 @@ struct DetailView: View {
                 Text(library.folders.first { $0.id == item.place && browser.filter == .folder($0.id) }?.name ?? "All projects")
             }
         }
-        .buttonStyle(WordButton())
+        .wordButton()
         Spacer()
+        HStack(spacing: 2) { neighbors }.padding(.trailing, -8)
+    }
+
+    private var neighbors: some View {
         ForEach([-1, 1], id: \.self) { step in
             let next = browser.neighbor(step)
             Button(step < 0 ? "Previous" : "Next", systemImage: step < 0 ? "chevron.up" : "chevron.down") { if let next { browser.open(next) } }
-                .labelStyle(.iconOnly).buttonStyle(WordButton())
+                .buttonStyle(IconButton(symbol: 13, side: 30))
                 .keyboardShortcut(step < 0 ? .upArrow : .downArrow)
                 .help(next?.title ?? "")
                 .disabled(next == nil)
@@ -93,14 +97,14 @@ struct DetailView: View {
             if isFinding { search = "" }
             isFinding.toggle()
         }
-        .buttonStyle(WordButton())
+        .wordButton()
         .keyboardShortcut("f")
         .disabled(item.transcript == nil)
         Menu(hasCopied ? "Copied" : "Copy") {
             Button("With Times") { copy(timed: true) }
             Button("Text Only") { copy(timed: false) }
         }
-        .menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden)
+        .menuStyle(.button).wordButton().menuIndicator(.hidden)
         .disabled(item.transcript == nil)
         Menu("More", systemImage: "ellipsis") {
             Button("Rename…") { browser.naming = .item(item.id) }
@@ -109,7 +113,9 @@ struct DetailView: View {
             Divider()
             Button("Delete…", role: .destructive) { browser.deleting = [item.id] }
         }
-        .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(IconButton(symbol: 15)).menuIndicator(.hidden)
+        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+        .padding(.horizontal, -9)
         Button("Export") { exports.ids = [item.id] }
             .buttonStyle(PrimaryButton())
             .disabled(item.state != .done)
@@ -131,7 +137,7 @@ struct DetailView: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
         }
-        .buttonStyle(WordButton())
+        .wordButton()
         .help("Transcribe again in another language")
         .disabled(item.state == .working)
         .popover(isPresented: $isPickingLanguage, arrowEdge: .bottom) {

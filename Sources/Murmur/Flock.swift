@@ -200,7 +200,7 @@ struct FlockTimeline: View {
         } label: {
             Text(speed(player.rate))
         }
-        .menuStyle(.button).buttonStyle(WordButton(size: 14)).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).wordButton(14).menuIndicator(.hidden).fixedSize()
         .help("Speed and silences")
     }
 

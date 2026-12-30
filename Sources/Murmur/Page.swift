@@ -25,7 +25,7 @@ struct Page<Crumb: View, Facts: View, Actions: View, Sound: View, Content: View>
                         .accessibilityAddTraits(.isHeader)
                     HStack(spacing: 14) { facts }.font(.ui(15)).fixedSize()
                     Spacer(minLength: 0)
-                    HStack(alignment: .firstTextBaseline, spacing: 20) { actions }.fixedSize()
+                    HStack(alignment: .firstTextBaseline, spacing: 26) { actions }.fixedSize()
                 }
                 .frame(height: 46)
                 .padding(.top, 50)

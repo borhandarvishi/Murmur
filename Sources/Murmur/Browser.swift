@@ -14,7 +14,7 @@ import MurmurCore
     var query = "" { didSet { if query != oldValue { startOver() } } }
     var column = Column.added
     var isAscending = false
-    var page = 0 { didSet { if page != oldValue { (selection, hovered) = ([], nil) } } }
+    var page = 0 { didSet { if page != oldValue { hovered = nil } } }
     var selection: Set<UUID> = []
     var hovered: UUID?
     /// The project on screen, and what was searched for when it was opened.

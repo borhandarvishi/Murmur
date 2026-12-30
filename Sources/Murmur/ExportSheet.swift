@@ -92,7 +92,15 @@ struct FormatPicker: View {
     @Environment(Preferences.self) private var preferences
 
     var body: some View {
+        let isFull = preferences.formats.count == ExportFormat.allCases.count
         VStack(spacing: 0) {
+            HStack {
+                Text("Formats").font(.ui(13)).foregroundStyle(Color.inkSoft)
+                Spacer()
+                Button(isFull ? "Select none" : "Select all") { preferences.formats = isFull ? [] : Set(ExportFormat.allCases) }
+                    .wordButton(14)
+            }
+            .padding(.bottom, 4)
             ForEach(ExportFormat.allCases) { format in
                 Toggle(isOn: Binding { preferences.formats.contains(format) } set: { isOn in
                     if isOn { preferences.formats.insert(format) } else { preferences.formats.remove(format) }
@@ -136,7 +144,7 @@ struct FolderPicker: View {
             }
             .help(preferences.exportFolder?.path ?? "")
             Spacer()
-            if preferences.exportFolder != nil { Button("Reset") { preferences.exportFolder = nil }.buttonStyle(WordButton()) }
+            if preferences.exportFolder != nil { Button("Reset") { preferences.exportFolder = nil }.wordButton() }
             Button("Choose…") {
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
@@ -145,7 +153,7 @@ struct FolderPicker: View {
                 panel.prompt = "Choose"
                 if panel.runModal() == .OK { preferences.exportFolder = panel.url }
             }
-            .buttonStyle(WordButton())
+            .wordButton()
         }
     }
 }

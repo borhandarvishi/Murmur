@@ -67,7 +67,7 @@ struct AddSheet: View {
                         Text(file.isKnown ? "Already here" : file.size.formatted(.byteCount(style: .file).locale(Locale(identifier: "en"))))
                             .foregroundStyle(Color.inkFaint)
                         Button("Remove", systemImage: "xmark") { intake.remove(file) }
-                            .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Color.inkSoft)
+                            .buttonStyle(IconButton(symbol: 11, side: 30)).foregroundStyle(Color.inkSoft).padding(.trailing, -9)
                     }
                     .opacity(file.isKnown ? 0.55 : 1)
                     .frame(height: 32)
@@ -189,7 +189,7 @@ struct FolderMenu: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
         }
-        .menuStyle(.button).buttonStyle(WordButton()).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).wordButton().menuIndicator(.hidden).fixedSize()
         .alert("New folder", isPresented: $isNaming) {
             TextField("Name", text: $name)
             Button("Create") {

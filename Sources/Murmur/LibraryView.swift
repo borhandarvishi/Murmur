@@ -29,7 +29,7 @@ struct LibraryView: View {
                     if items.isEmpty {
                         empty
                     } else {
-                        if browser.selection.isEmpty { ColumnTitles() } else { SelectionBar() }
+                        if browser.selection.isEmpty { ColumnTitles(shown: shown) } else { SelectionBar(shown: shown, all: items) }
                         Rectangle().fill(Color.hairline).frame(height: 1)
                         rows(shown)
                         PagingBar(paging: paging)
@@ -74,20 +74,20 @@ struct LibraryView: View {
         .onExitCommand { browser.selection = [] }
         .onKeyPress("a", phases: .down) { press in
             guard press.modifiers == .command else { return .ignored }
-            browser.selection = Set(shown.map(\.id))
+            browser.selectAll()
             return .handled
         }
         .onAppear { isListFocused = true }
     }
 
-    /// Opens a project, or with Command and Shift picks several.
+    /// Opens a project. With Command or Shift, and once one is picked, it picks instead.
     private func click(_ item: MediaItem, in shown: [MediaItem]) {
         isListFocused = true
         let keys = NSEvent.modifierFlags
         if keys.contains(.shift), let to = shown.firstIndex(where: { $0.id == item.id }),
            let from = shown.firstIndex(where: { browser.selection.contains($0.id) }) {
             browser.selection.formUnion(shown[min(from, to)...max(from, to)].map(\.id))
-        } else if keys.contains(.command) || keys.contains(.shift) {
+        } else if keys.contains(.command) || keys.contains(.shift) || !browser.selection.isEmpty {
             browser.toggle(item)
         } else {
             browser.open(item)
@@ -99,18 +99,42 @@ extension Browser {
     func toggle(_ item: MediaItem) {
         if selection.remove(item.id) == nil { selection.insert(item.id) }
     }
+
+    /// Everything in the folder or search, on every page.
+    func selectAll() { selection.formUnion(items.map(\.id)) }
 }
 
 private enum Width {
-    static let language = 110.0, length = 64.0, added = 92.0, actions = 58.0
+    static let language = 92.0, length = 64.0, added = 92.0, actions = 80.0
+    /// Between the content of a row and its ends.
+    static let edge = 12.0
+    static let header = 36.0
+}
+
+/// The checkbox above the list: all of this page, some of it, or none.
+private struct PageCheckbox: View {
+    let shown: [MediaItem]
+    @Environment(Browser.self) private var browser
+
+    var body: some View {
+        let ids = Set(shown.map(\.id)), isFull = ids.isSubset(of: browser.selection)
+        Button("Select this page", systemImage: isFull ? "checkmark.square.fill" : browser.selection.isEmpty ? "square" : "minus.square") {
+            if isFull { browser.selection.subtract(ids) } else { browser.selection.formUnion(ids) }
+        }
+        .buttonStyle(IconButton(symbol: 16, side: 36))
+        .frame(width: 20)
+        .help("Select this page")
+    }
 }
 
 private struct ColumnTitles: View {
+    let shown: [MediaItem]
     @Environment(Browser.self) private var browser
 
     var body: some View {
         HStack(spacing: 14) {
-            title("Name", .name).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 34)
+            PageCheckbox(shown: shown)
+            title("Name", .name).frame(maxWidth: .infinity, alignment: .leading)
             Text("Language").frame(width: Width.language, alignment: .leading)
             title("Length", .length).frame(width: Width.length, alignment: .trailing)
             title("Added", .added).frame(width: Width.added, alignment: .trailing)
@@ -118,7 +142,9 @@ private struct ColumnTitles: View {
         }
         .font(.ui(14))
         .foregroundStyle(Color.inkFaint)
-        .frame(height: 34)
+        .padding(.leading, Width.edge)
+        .padding(.trailing, 6)
+        .frame(height: Width.header)
     }
 
     private func title(_ name: String, _ column: Browser.Column) -> some View {
@@ -129,6 +155,7 @@ private struct ColumnTitles: View {
                     Image(systemName: browser.isAscending ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold))
                 }
             }
+            .frame(height: Width.header)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -137,6 +164,9 @@ private struct ColumnTitles: View {
 
 /// What can be done with the selected projects.
 private struct SelectionBar: View {
+    let shown: [MediaItem]
+    /// Everything in this folder or search, on every page.
+    let all: [MediaItem]
     @Environment(Library.self) private var library
     @Environment(Browser.self) private var browser
     @Environment(ExportRequest.self) private var exports
@@ -144,9 +174,13 @@ private struct SelectionBar: View {
     var body: some View {
         let items = library.items.filter { browser.selection.contains($0.id) }
         let done = items.filter { $0.state == .done }
-        HStack(spacing: 22) {
-            Text("\(items.count) selected").font(.ui(15, bold: true))
-            Spacer()
+        HStack(spacing: 8) {
+            PageCheckbox(shown: shown).padding(.trailing, 6)
+            Text("\(items.count) selected").font(.ui(15, bold: true)).fixedSize().padding(.trailing, 12)
+            if !all.allSatisfy({ browser.selection.contains($0.id) }) {
+                Button("Select all") { browser.selectAll() }.wordButton().fixedSize()
+            }
+            Spacer(minLength: 8)
             Menu("Move to") { MoveMenu(ids: browser.selection) }.menuStyle(.button).menuIndicator(.hidden).fixedSize()
             Group {
                 Menu("Copy") {
@@ -154,14 +188,18 @@ private struct SelectionBar: View {
                     Button("Text Only") { library.copy(done, timed: false) }
                 }
                 .menuStyle(.button).menuIndicator(.hidden).fixedSize()
-                Button("Export") { exports.ids = browser.selection }
+                Button("Export") { exports.ids = browser.selection }.fixedSize()
             }
             .disabled(done.isEmpty)
-            Button("Delete") { browser.deleting = browser.selection }
-            Button("Done") { browser.selection = [] }
+            .opacity(done.isEmpty ? 0.4 : 1)
+            Button("Delete") { browser.deleting = browser.selection }.fixedSize()
+            Button("Clear selection", systemImage: "xmark") { browser.selection = [] }
+                .buttonStyle(IconButton(symbol: 12, side: 30)).help("Clear selection (Esc)")
         }
-        .buttonStyle(WordButton())
-        .frame(height: 34)
+        .buttonStyle(ChipButton(isOn: false))
+        .padding(.leading, Width.edge)
+        .padding(.trailing, 6)
+        .frame(height: Width.header)
     }
 }
 
@@ -202,19 +240,24 @@ private struct ProjectRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             state
             Text(day(item.addedAt)).foregroundStyle(Color.inkSoft).frame(width: Width.added, alignment: .trailing)
-            HStack(spacing: 12) {
+            HStack(spacing: 6) {
                 if isHovered {
                     Button("Delete", systemImage: "trash") { browser.deleting = ids }.help("Delete")
                     Menu { menu } label: { Label("More", systemImage: "ellipsis") }.menuStyle(.button).menuIndicator(.hidden).fixedSize()
                 }
             }
-            .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 14))
-            .frame(width: Width.actions, alignment: .trailing)
+            .buttonStyle(IconButton(side: 35))
+            .frame(width: Width.actions, height: 40, alignment: .trailing)
+            // A click that just misses a button must not open the project.
+            .contentShape(.rect)
+            .onTapGesture {}
         }
         .font(.ui(15))
         .lineLimit(1)
+        .padding(.leading, Width.edge)
+        .padding(.trailing, 6)
         .frame(minHeight: 40)
-        .background { if isSelected || isHovered { Rectangle().fill(isSelected ? Color.raised : Color.raised.opacity(0.55)).padding(.horizontal, -10) } }
+        .background { if isSelected || isHovered { RoundedRectangle(cornerRadius: 4).fill(isSelected ? Color.raised : Color.raised.opacity(0.55)) } }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.hairline.opacity(0.6)).frame(height: 1) }
         .contentShape(.rect)
         .onHover { browser.hovered = $0 ? item.id : browser.hovered == item.id ? nil : browser.hovered }
@@ -234,14 +277,13 @@ private struct ProjectRow: View {
         Group {
             if isSelected || isHovered || !browser.selection.isEmpty {
                 Button("Select", systemImage: isSelected ? "checkmark.square.fill" : "square") { browser.toggle(item) }
-                    .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 16))
+                    .buttonStyle(IconButton(symbol: 16, side: 38))
             } else {
                 Image(systemName: item.kind == .video ? "film" : item.kind == .recording ? "mic" : "waveform")
                     .font(.system(size: 13)).foregroundStyle(Color.inkSoft)
             }
         }
-        .frame(width: 20, height: 34)
-        .contentShape(.rect)
+        .frame(width: 20, height: 38)
     }
 
     @ViewBuilder private var state: some View {
@@ -258,7 +300,7 @@ private struct ProjectRow: View {
             Button(item.missingLanguage == nil ? "Try again" : "Get language") {
                 if let code = item.missingLanguage, LanguageCatalog.pack(for: code) != nil { browser.open(item) } else { library.redo([item]) }
             }
-            .buttonStyle(WordButton()).frame(width: Width.language + 14 + Width.length, alignment: .leading)
+            .wordButton().frame(width: Width.language + 14 + Width.length, alignment: .leading)
         }
     }
 
@@ -335,7 +377,7 @@ private struct PagingBar: View {
                             Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
                         }
                     }
-                    .menuStyle(.button).buttonStyle(WordButton(size: 14)).menuIndicator(.hidden).fixedSize()
+                    .menuStyle(.button).wordButton(14).menuIndicator(.hidden).fixedSize()
                 }
             }
             .frame(width: 130, alignment: .trailing)
@@ -361,7 +403,7 @@ private struct PageButton: ButtonStyle {
         configuration.label
             .font(.ui(14, bold: isOn))
             .foregroundStyle(isOn ? Color.page : Color.ink)
-            .frame(minWidth: 28, minHeight: 28)
+            .frame(minWidth: 32, minHeight: 32)
             .background(isOn ? Color.ink : isHovered && isEnabled ? Color.raised : .clear, in: .rect(cornerRadius: 3))
             .opacity(isEnabled ? 1 : 0.3)
             .contentShape(.rect)

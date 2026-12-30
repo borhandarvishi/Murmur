@@ -13,7 +13,7 @@ struct LanguageChips: View {
             if allowsAutomatic { chip("Detect", Preferences.automatic) }
             ForEach(shown, id: \.self) { chip(LanguageCatalog.name($0), $0) }
             Button("More") { isPicking = true }
-                .buttonStyle(WordButton())
+                .wordButton()
                 .padding(.leading, 6)
                 .popover(isPresented: $isPicking, arrowEdge: .bottom) {
                     LanguageList(selected: language) { code in
@@ -133,7 +133,7 @@ struct LanguageGate: View {
             case .downloading(let progress):
                 HStack(spacing: 14) {
                     Bar(value: progress).frame(width: 150)
-                    Button("Stop") { packs.cancel(pack) }.buttonStyle(WordButton())
+                    Button("Stop") { packs.cancel(pack) }.wordButton()
                 }
                 .frame(height: 32)
             case .available:

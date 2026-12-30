@@ -102,7 +102,7 @@ struct TranscriptView: View {
                         }
                     }
                     .font(.ui(15))
-                    .buttonStyle(WordButton())
+                    .wordButton()
                     .padding(.horizontal, 16).padding(.vertical, 4)
                     .background(Color.raised, in: .rect(cornerRadius: 3))
                     .padding(.bottom, 16)
@@ -189,7 +189,7 @@ private struct ParagraphRow: View {
             .font(.transcript(language, 20))
             .lineSpacing(LanguageCatalog.isRightToLeft(language) ? 9 : 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 12) {
+            HStack(spacing: 2) {
                 if isHovered, editing == nil {
                     if let beginEdit {
                         Button("Correct", systemImage: "pencil") { beginEdit((pointed ?? spokenHere ?? Place(segment: paragraph.id)).segment) }
@@ -198,8 +198,9 @@ private struct ParagraphRow: View {
                     Button("Copy", systemImage: "doc.on.doc") { library.copyText(paragraph.segments.map(\.text).joined(separator: " ")) }.help("Copy")
                 }
             }
-            .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 14)).foregroundStyle(Color.inkSoft)
-            .frame(width: 46, alignment: .trailing)
+            .buttonStyle(IconButton(side: 32)).foregroundStyle(Color.inkSoft)
+            .frame(width: 66, alignment: .trailing)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
         }
         .contentShape(.rect)
         .onHover { isHovered = $0 }

@@ -140,9 +140,16 @@ struct SoftButton: ButtonStyle {
     }
 }
 
-/// An action written as a word, underlined under the pointer.
-struct WordButton: ButtonStyle {
-    var size: CGFloat = 15
+extension View {
+    /// An action written as a word. It can be clicked well outside of its letters, though it takes little more space than they do.
+    func wordButton(_ size: CGFloat = 15) -> some View {
+        // The space is given back out here, because a button ignores clicks outside of its own frame.
+        buttonStyle(WordButton(size: size)).padding(.horizontal, -9).padding(.vertical, -3)
+    }
+}
+
+private struct WordButton: ButtonStyle {
+    let size: CGFloat
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
@@ -150,11 +157,29 @@ struct WordButton: ButtonStyle {
         configuration.label
             .font(.ui(size))
             .foregroundStyle(Color.ink)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Color.ink).frame(height: 1).offset(y: 2).opacity(isHovered && isEnabled ? 1 : 0)
-            }
-            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
-            .padding(.vertical, 5)
+            .opacity(isEnabled ? 1 : 0.4)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 8)
+            .background(Color.ink.opacity(!isEnabled ? 0 : configuration.isPressed ? 0.16 : isHovered ? 0.08 : 0), in: .rect(cornerRadius: 3))
+            .contentShape(.rect)
+            .onHover { isHovered = $0 }
+    }
+}
+
+/// A symbol in a square that is large enough to hit without aiming.
+struct IconButton: ButtonStyle {
+    var symbol: CGFloat = 14
+    var side: CGFloat = 34
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .font(.system(size: symbol, weight: .medium))
+            .frame(width: side, height: side)
+            .background(Color.ink.opacity(!isEnabled ? 0 : configuration.isPressed ? 0.18 : isHovered ? 0.1 : 0), in: .rect(cornerRadius: 4))
+            .opacity(isEnabled ? 1 : 0.35)
             .contentShape(.rect)
             .onHover { isHovered = $0 }
     }
